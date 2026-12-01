@@ -525,6 +525,21 @@ button {
 
 /* Printing an admin page (e.g. a finance statement) gives plain black-on-white paper, not the dark
    screen theme — and the sidebar/top bar (print:hidden in their own markup) stay off the page. */
+/* A page made for paper (a receipt, a finance statement: .print-sheet) prints on plain white all the way
+   down. Without this, whatever sits behind the sheet printed too — the receipt page's tinted backdrop as
+   a grey block and the site's dark page colour as a black bar under it — whenever "Background graphics"
+   was ticked in the print dialog. */
+@media print {
+  html:has(.print-sheet),
+  body:has(.print-sheet) {
+    background: #fff !important;
+  }
+  .print-sheet {
+    min-height: 0 !important;
+    background: #fff !important;
+  }
+}
+
 @media print {
   .admin-shell,
   .admin-shell * {

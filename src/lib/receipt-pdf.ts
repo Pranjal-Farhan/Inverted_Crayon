@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import PDFDocument from "pdfkit";
 import { formatTaka, toNumber } from "@/lib/money";
+import { receiptAddressLines } from "@/lib/order-address";
 import type { Order, OrderItem } from "@/generated/prisma/client";
 import type { StoreInfo } from "@/lib/store-settings";
 
@@ -235,14 +236,9 @@ export function buildReceiptPdf(order: ReceiptOrder, store: StoreInfo): Promise<
   ly = p.paragraph(order.email, left, ly, colWidth, { size: 9.5, color: MUTED });
   ly = p.paragraph(order.phone, left, ly, colWidth, { size: 9.5, color: MUTED });
   ry = p.paragraph(order.shippingFullName, rightColX, ry, colWidth, { size: 10, bold: true });
-  ry = p.paragraph(`${order.shippingLine1}, ${order.shippingArea}`, rightColX, ry, colWidth, { size: 9.5, color: MUTED });
-  ry = p.paragraph(
-    `${order.shippingDistrict} ${order.shippingPostcode}, ${order.shippingCountry}`,
-    rightColX,
-    ry,
-    colWidth,
-    { size: 9.5, color: MUTED },
-  );
+  for (const line of receiptAddressLines(order)) {
+    ry = p.paragraph(line, rightColX, ry, colWidth, { size: 9.5, color: MUTED });
+  }
   ry = p.paragraph(SHIPPING_ZONE_LABEL[order.shippingZone] ?? order.shippingZone, rightColX, ry, colWidth, { size: 9.5, color: MUTED });
   y = Math.max(ly, ry) + 6;
   rule(y);

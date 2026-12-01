@@ -21,7 +21,7 @@ export default async function PrintableStatementPage({ searchParams }: Props) {
     preparedBy: { name: admin.name, email: admin.email, role: admin.role === "ADMIN" ? "Administrator" : "Staff" },
   });
   return (
-    <div className="min-h-screen bg-paper px-5 py-10 text-ink print:min-h-0 print:bg-white print:p-0">
+    <div className="print-sheet min-h-screen bg-paper px-5 py-10 text-ink print:min-h-0 print:bg-white print:p-0">
       <StatementToolbar backHref={`/admin/finance/statement${rangeQuery(range, { view: view === "full" ? undefined : view })}`} />
       <StatementDocument m={model} />
     </div>

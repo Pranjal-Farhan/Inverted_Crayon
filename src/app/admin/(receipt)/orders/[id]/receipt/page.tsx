@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { formatTaka, toNumber } from "@/lib/money";
 import { getStoreInfo } from "@/lib/store-settings";
+import { receiptAddressLines } from "@/lib/order-address";
 import { Monogram } from "@/components/brand/Monogram";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { ReceiptToolbar } from "@/components/admin/PrintButton";
@@ -32,7 +33,7 @@ export default async function OrderReceiptPage({ params }: Props) {
   });
 
   return (
-    <div className="bg-paper text-ink min-h-screen px-5 py-10 print:p-0">
+    <div className="print-sheet bg-paper text-ink min-h-screen px-5 py-10 print:p-0">
       <ReceiptToolbar backHref={`/admin/orders/${order.id}`} />
 
       <div className="mx-auto max-w-[680px] border border-ink/15 bg-white p-8 print:border-0 print:p-0 desktop:p-10">
@@ -84,12 +85,11 @@ export default async function OrderReceiptPage({ params }: Props) {
           <div>
             <p className="font-label mb-1.5 tracking-[1px] text-ink/50">SHIP TO</p>
             <p>{order.shippingFullName}</p>
-            <p className="text-ink/70">
-              {order.shippingLine1}, {order.shippingArea}
-            </p>
-            <p className="text-ink/70">
-              {order.shippingDistrict} {order.shippingPostcode}, {order.shippingCountry}
-            </p>
+            {receiptAddressLines(order).map((line) => (
+              <p key={line} className="text-ink/70">
+                {line}
+              </p>
+            ))}
             <p className="text-ink/70">{SHIPPING_ZONE_LABEL[order.shippingZone] ?? order.shippingZone}</p>
           </div>
         </div>
