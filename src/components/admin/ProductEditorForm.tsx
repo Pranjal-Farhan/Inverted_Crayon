@@ -552,8 +552,11 @@ export function ProductEditorForm({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4.5 desktop:grid-cols-[1.4fr_1fr]">
-      <div>
+    // minmax(0, …) columns, not plain 1fr: a grid column's minimum is otherwise "as wide as its widest
+    // unbreakable content", so one very long link in the Manufacturer panel stretched the whole column
+    // (and the page, sideways) instead of being cut short with "…".
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4.5 desktop:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="min-w-0">
         <Panel title="Basics">
           <Field label="Title">
             <input value={title} onChange={(e) => handleTitleChange(e.target.value)} className={inputClass} />
@@ -911,7 +914,7 @@ export function ProductEditorForm({
         </Panel>
       </div>
 
-      <div>
+      <div className="min-w-0">
         <Panel title="Organize">
           <Field label="Main category">
             <select value={branch} onChange={(e) => handleBranchChange(e.target.value as Branch)} className={inputClass}>

@@ -60,19 +60,20 @@ export function ManufacturerLinksPanel({
   }
 
   return (
-    <div>
+    <div className="min-w-0">
       {pickingVendor && (
         <p className="mb-2 text-[12px] text-cyan">Click a row below to make it the current vendor.</p>
       )}
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5">
         {links.length === 0 && <p className="text-[13px] text-muted-2">No links yet.</p>}
         {links.map((link) => (
-          <div key={link.id} className="flex items-center gap-2 border border-line-2 bg-ink px-2.5 py-1.5">
+          <div key={link.id} className="flex min-w-0 items-center gap-2 overflow-hidden border border-line-2 bg-ink px-2.5 py-1.5">
             {pickingVendor ? (
               <button
                 type="button"
                 onClick={() => handlePick(link.id)}
+                title={link.url}
                 className="min-w-0 flex-1 truncate text-left text-sm text-cyan hover:underline"
               >
                 {link.url}
@@ -82,12 +83,15 @@ export function ManufacturerLinksPanel({
                 href={manufacturerHref(link.url)!}
                 target="_blank"
                 rel="noopener noreferrer"
+                title={link.url}
                 className="min-w-0 flex-1 truncate text-sm text-[#ddd] hover:text-lime hover:underline"
               >
                 {link.url}
               </a>
             ) : (
-              <span className="min-w-0 flex-1 truncate text-sm text-[#ddd]">{link.url}</span>
+              <span title={link.url} className="min-w-0 flex-1 truncate text-sm text-[#ddd]">
+                {link.url}
+              </span>
             )}
             {link.isCurrentVendor && (
               // Reuses globals.css's .preorder-blink keyframe (already neutralized under
@@ -108,7 +112,7 @@ export function ManufacturerLinksPanel({
         ))}
       </div>
 
-      <div className="mt-2.5 flex gap-2">
+      <div className="mt-2.5 flex min-w-0 gap-2">
         <input
           value={newUrl}
           onChange={(e) => setNewUrl(e.target.value)}
@@ -119,7 +123,7 @@ export function ManufacturerLinksPanel({
             }
           }}
           placeholder="https://manufacturer.example.com/page"
-          className="w-full border border-line-2 bg-ink px-3 py-2 text-sm outline-none focus:border-lime"
+          className="min-w-0 w-full border border-line-2 bg-ink px-3 py-2 text-sm outline-none focus:border-lime"
         />
         <button
           type="button"
