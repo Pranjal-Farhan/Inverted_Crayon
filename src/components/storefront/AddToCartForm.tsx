@@ -26,6 +26,20 @@ function variantPreorderEligible(v: VariantOption): boolean {
   return v.stockQty <= 0 && v.preorderAdvanceAmount != null;
 }
 
+/**
+ * How a size tile looks. Colour carries the meaning so the row reads at a glance: a bright white
+ * outline is in stock, red is out of stock, yellow is out of stock but open to preorder, and the
+ * solid fill is the size that's picked (lime, or red when that size has sold out — it must never
+ * look like an available size). The cross-out and dashed border on out-of-stock tiles say the same
+ * thing without colour, for anyone who can't tell the colours apart.
+ */
+function sizeTileClass({ selected, soldOut, preorder }: { selected: boolean; soldOut: boolean; preorder: boolean }): string {
+  if (selected) return soldOut ? "border-error bg-error text-ink line-through" : "border-lime bg-lime text-ink";
+  if (soldOut) return "cursor-not-allowed border-dashed border-error/70 bg-error/10 text-error line-through";
+  if (preorder) return "border-yellow bg-yellow/[0.08] text-yellow hover:bg-yellow/20";
+  return "border-paper/80 bg-panel-2 text-paper hover:border-lime hover:text-lime";
+}
+
 export function AddToCartForm({
   productId,
   slug,
@@ -122,9 +136,11 @@ export function AddToCartForm({
               onClick={() => !disabled && setSize(s)}
               disabled={disabled}
               title={v && v.stockQty <= 0 ? (vEligible ? "Out of stock — open to preorder" : "Out of stock") : undefined}
-              className={`grid h-[46px] w-[46px] place-items-center border font-label text-[17px] ${
-                size === s ? "border-lime bg-lime text-ink" : vEligible && v!.stockQty <= 0 ? "border-yellow text-yellow" : "border-line-2"
-              } ${disabled ? "text-muted-2 line-through border-dashed" : ""}`}
+              // The letter sizes are square tiles; "One Size" is wider than 46px, so that one tile
+              // grows to fit its label instead of wrapping onto a second line and being cut off.
+              className={`grid h-[46px] place-items-center border-2 font-label text-[17px] transition-colors ${
+                s === ONE_SIZE ? "whitespace-nowrap px-4" : "w-[46px]"
+              } ${sizeTileClass({ selected: size === s, soldOut: disabled, preorder: vEligible })}`}
             >
               {s}
             </button>
