@@ -478,6 +478,38 @@ model Discount {
   products          Product[]            @relation("CouponProducts")
   redemptions       DiscountRedemption[]
   createdAt         DateTime             @default(now())
+
+  // The coupon's owner — the influencer or partner whose code this is — and the cut they were
+  // promised on every order that uses it. commissionType null = no cut. What each order actually earned
+  // is fixed on its DiscountRedemption (commissionAmount) when the order is placed, so changing the rate
+  // later never rewrites history. Payments made to them are the CouponPayout rows.
+  influencerName    String?
+  influencerContact String?
+  commissionType    CommissionType?
+  commissionValue   Decimal              @default(0) @db.Decimal(10, 2)
+  payouts           CouponPayout[]
+}
+
+// How an influencer's promised cut is worked out for one order.
+enum CommissionType {
+  PERCENT // a percentage of what the customer paid for the items (the products after the coupon, delivery not included)
+  FIXED // a fixed amount per order
+}
+
+// Money paid to a coupon's owner. What is still owed = the cut earned on counted orders minus these.
+model CouponPayout {
+  id         String        @id @default(cuid())
+  discountId String
+  discount   Discount      @relation(fields: [discountId], references: [id], onDelete: Cascade)
+  amount     Decimal       @db.Decimal(10, 2)
+  // The day it was paid (stored at midday Dhaka time, like every typed-in date).
+  paidAt     DateTime
+  method     FinanceMethod @default(OTHER)
+  note       String?
+  recordedBy String
+  createdAt  DateTime      @default(now())
+
+  @@index([discountId, paidAt])
 }
 
 // One row per order that used a coupon — the usage ledger the Discounts admin page reads (who,
@@ -492,6 +524,9 @@ model DiscountRedemption {
   orderId    String   @unique
   order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   amount     Decimal  @db.Decimal(10, 2)
+  // What this order earns the coupon's owner (see Discount.commissionType) — worked out and fixed when the
+  // order was placed. Whether it counts yet depends on the order (src/lib/coupon-cut.ts: cutState).
+  commissionAmount Decimal @default(0) @db.Decimal(10, 2)
   createdAt  DateTime @default(now())
 
   @@index([discountId, createdAt])

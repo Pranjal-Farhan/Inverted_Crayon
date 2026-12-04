@@ -126,7 +126,10 @@ export default async function AdminOrderDetailPage({ params }: Props) {
               <div className="mb-2 flex justify-between text-sm">
                 <span className="text-muted">
                   Coupon ·{" "}
-                  <Link href="/admin/discounts" className="text-cyan hover:underline">
+                  <Link
+                    href={order.couponRedemption ? `/admin/discounts/${order.couponRedemption.discountId}` : "/admin/discounts"}
+                    className="text-cyan hover:underline"
+                  >
                     {order.discountCode}
                   </Link>
                 </span>

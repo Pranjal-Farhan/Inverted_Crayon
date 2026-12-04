@@ -6,6 +6,7 @@ import { Prisma, type Discount } from "@/generated/prisma/client";
 import { toNumber } from "@/lib/money";
 import { generateOrderNumber } from "@/lib/order-number";
 import { claimCouponUse, evaluateCoupon, isFirstOrder } from "@/lib/coupon";
+import { commissionFor } from "@/lib/coupon-cut";
 import { getShippingRates } from "@/lib/store-settings";
 import { resolveShippingCost } from "@/lib/shipping";
 import { getCustomerSession } from "@/lib/session";
@@ -272,7 +273,17 @@ export async function placeOrder(input: CheckoutInput): Promise<CheckoutResult> 
             // or the delivery charge a free-delivery coupon waived (Order.discountAmount stays 0
             // for those, the waiver is just a shippingCost of 0).
             couponRedemption: appliedCoupon
-              ? { create: { discountId: appliedCoupon.id, amount: freeShipping ? regularShippingCost : discountAmount } }
+              ? {
+                  create: {
+                    discountId: appliedCoupon.id,
+                    amount: freeShipping ? regularShippingCost : discountAmount,
+                    // What this order earns the coupon's owner, fixed now at the rate the coupon has today.
+                    commissionAmount: commissionFor(
+                      { type: appliedCoupon.commissionType, value: toNumber(appliedCoupon.commissionValue) },
+                      { subtotal, discount: discountAmount },
+                    ),
+                  },
+                }
               : undefined,
             items: { create: orderItemsData },
           },

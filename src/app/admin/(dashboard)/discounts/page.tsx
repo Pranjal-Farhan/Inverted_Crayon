@@ -1,44 +1,36 @@
 import { requireAdminPage } from "@/lib/admin-guard";
+import { canAccessArea } from "@/lib/admin-areas";
 import { db } from "@/lib/db";
 import { toNumber } from "@/lib/money";
 import { couponStatus } from "@/lib/coupon-format";
+import { commissionLabel } from "@/lib/coupon-cut";
+import { couponTotals } from "@/lib/coupon-stats";
+import { formatTaka } from "@/lib/money";
 import { DiscountManager, type CouponRow } from "@/components/admin/DiscountManager";
 
-// Each coupon lists its most recent uses inline; a very popular code shows the latest slice and
-// says how many there are in all, rather than rendering thousands of rows into one page.
-const MAX_USES_LISTED = 100;
+type Props = { searchParams: Promise<{ edit?: string }> };
 
-export default async function AdminDiscountsPage() {
-  await requireAdminPage("discounts");
+export default async function AdminDiscountsPage({ searchParams }: Props) {
+  const admin = await requireAdminPage("discounts");
+  // What an influencer is owed is money owed to a person: it follows Finance's rule (see admin-coupon-cut.ts).
+  const canSeeCut = canAccessArea(admin.role, "finance");
+  const { edit } = await searchParams;
   const [coupons, totals] = await Promise.all([
     db.discount.findMany({
       orderBy: { createdAt: "desc" },
-      include: {
-        _count: { select: { products: true } },
-        redemptions: {
-          orderBy: { createdAt: "desc" },
-          take: MAX_USES_LISTED,
-          include: {
-            order: {
-              select: {
-                id: true,
-                number: true,
-                email: true,
-                status: true,
-                customer: { select: { id: true, name: true, email: true } },
-              },
-            },
-          },
-        },
-      },
+      include: { _count: { select: { products: true } } },
     }),
-    db.discountRedemption.groupBy({ by: ["discountId"], _sum: { amount: true }, _count: { _all: true } }),
+    couponTotals(),
   ]);
-  const totalsById = new Map(totals.map((t) => [t.discountId, t]));
   const now = new Date();
 
   const rows: CouponRow[] = coupons.map((c) => {
-    const t = totalsById.get(c.id);
+    const t = totals.get(c.id);
+    const counted = (t?.earnedOrders ?? 0) + (t?.waitingOrders ?? 0);
+    const cut = {
+      type: c.commissionType,
+      value: toNumber(c.commissionValue),
+    };
     return {
       id: c.id,
       code: c.code,
@@ -55,21 +47,19 @@ export default async function AdminDiscountsPage() {
       active: c.active,
       status: couponStatus(c, now),
       productCount: c._count.products,
-      totalDeducted: t?._sum.amount != null ? toNumber(t._sum.amount) : 0,
-      redemptionCount: t?._count._all ?? 0,
-      uses: c.redemptions.map((r) => ({
-        id: r.id,
-        amount: toNumber(r.amount),
-        at: r.createdAt.toISOString(),
-        orderId: r.order.id,
-        orderNumber: r.order.number,
-        orderStatus: r.order.status,
-        customerId: r.order.customer?.id ?? null,
-        // A guest order has no account to link to — show the email it was placed with instead.
-        customerLabel: r.order.customer ? (r.order.customer.name ?? r.order.customer.email) : r.order.email,
-      })),
+      orderCount: counted,
+      discountGiven: (t?.discountEarned ?? 0) + (t?.discountWaiting ?? 0),
+      // Only for accounts that can open Finance: who the code belongs to and what they are owed.
+      influencer: canSeeCut
+        ? {
+            name: c.influencerName,
+            cutLabel: commissionLabel(cut, formatTaka),
+            totalCost: t?.totalCost ?? 0,
+            due: t?.due ?? 0,
+          }
+        : null,
     };
   });
 
-  return <DiscountManager coupons={rows} maxUsesListed={MAX_USES_LISTED} />;
+  return <DiscountManager coupons={rows} initialEditId={edit ?? null} />;
 }

@@ -6,18 +6,7 @@ import { saveDiscount, deleteDiscount, setDiscountActive } from "@/actions/admin
 import { LocalDate } from "@/components/admin/LocalDate";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { COUPON_STATUS_LABEL, couponBenefitLabel, type CouponStatus, type CouponType } from "@/lib/coupon-format";
-import { formatTaka } from "@/lib/money";
-
-export type CouponUse = {
-  id: string;
-  amount: number;
-  at: string;
-  orderId: string;
-  orderNumber: string;
-  orderStatus: string;
-  customerId: string | null;
-  customerLabel: string;
-};
+import { formatTaka, formatTakaPrecise } from "@/lib/money";
 
 export type CouponRow = {
   id: string;
@@ -35,13 +24,16 @@ export type CouponRow = {
   active: boolean;
   status: CouponStatus;
   productCount: number;
-  totalDeducted: number;
-  redemptionCount: number;
-  uses: CouponUse[];
+  /** Orders that count (delivered, paid in advance, or still on their way — not cancelled / returned). */
+  orderCount: number;
+  /** What the coupon has taken off (or the delivery it waived) on those orders. */
+  discountGiven: number;
+  /** Only for accounts that can open Finance. */
+  influencer: { name: string | null; cutLabel: string | null; totalCost: number; due: number } | null;
 };
 
-export function DiscountManager({ coupons, maxUsesListed }: { coupons: CouponRow[]; maxUsesListed: number }) {
-  const [editing, setEditing] = useState<CouponRow | "new" | null>(null);
+export function DiscountManager({ coupons, initialEditId }: { coupons: CouponRow[]; initialEditId: string | null }) {
+  const [editing, setEditing] = useState<CouponRow | "new" | null>(() => coupons.find((c) => c.id === initialEditId) ?? null);
   const [rowError, setRowError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -69,7 +61,6 @@ export function DiscountManager({ coupons, maxUsesListed }: { coupons: CouponRow
             <CouponCard
               key={c.id}
               coupon={c}
-              maxUsesListed={maxUsesListed}
               busy={pending}
               onEdit={() => {
                 setRowError(null);
@@ -114,13 +105,11 @@ export function DiscountManager({ coupons, maxUsesListed }: { coupons: CouponRow
 
 function CouponCard({
   coupon: c,
-  maxUsesListed,
   busy,
   onEdit,
   onToggle,
 }: {
   coupon: CouponRow;
-  maxUsesListed: number;
   busy: boolean;
   onEdit: () => void;
   onToggle: () => void;
@@ -137,7 +126,9 @@ function CouponCard({
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2 p-4">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="font-impact text-xl tracking-[1px]">{c.code}</span>
+            <Link href={`/admin/discounts/${c.id}`} prefetch={false} className="font-impact text-xl tracking-[1px] hover:text-lime hover:underline">
+              {c.code}
+            </Link>
             <StatusBadge status={COUPON_STATUS_LABEL[c.status]} />
             <span className="border border-line-2 px-2 py-0.5 text-[12px] text-muted">
               {c.scope === "GLOBAL"
@@ -156,6 +147,9 @@ function CouponCard({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-4 text-[13px]">
+          <Link href={`/admin/discounts/${c.id}`} prefetch={false} className="text-lime hover:underline">
+            Orders &amp; cost
+          </Link>
           <button onClick={onEdit} className="text-cyan hover:underline">
             Edit
           </button>
@@ -173,10 +167,16 @@ function CouponCard({
             {remaining != null ? `${remaining} left` : "no limit"}
           </small>
         </Stat>
-        <Stat label="MONEY DEDUCTED">
-          <span className="text-lime">{formatTaka(c.totalDeducted)}</span>
+        <Stat label="COST SO FAR">
+          <span className="text-lime">{formatTaka(c.influencer ? c.influencer.totalCost : c.discountGiven)}</span>
           <small className="mt-0.5 block text-[12px] font-normal text-muted-2">
-            {c.type === "FREE_SHIPPING" ? "in delivery charges waived" : "off customers' orders"}
+            {c.influencer && c.influencer.cutLabel
+              ? `${formatTaka(c.discountGiven)} ${c.type === "FREE_SHIPPING" ? "delivery waived" : "off orders"} + influencer cut`
+              : c.type === "FREE_SHIPPING"
+                ? "in delivery charges waived"
+                : "off customers' orders"}
+            {" · "}
+            {c.orderCount} {c.orderCount === 1 ? "order" : "orders"}
           </small>
         </Stat>
         <Stat label="VALID">
@@ -194,64 +194,32 @@ function CouponCard({
         </Stat>
       </div>
 
-      <details className="group border-t border-line">
-        <summary className="cursor-pointer select-none px-4 py-2.5 text-sm text-muted hover:text-paper">
-          Who used it{" "}
-          <span className="text-muted-2">
-            ({c.redemptionCount} {c.redemptionCount === 1 ? "order" : "orders"})
+      {c.influencer && (c.influencer.name || c.influencer.cutLabel) && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line px-4 py-2.5 text-[13px]">
+          <span className="text-muted">
+            Influencer: <span className="text-paper">{c.influencer.name ?? "—"}</span>
+            {c.influencer.cutLabel && <span className="text-muted-2"> · promised {c.influencer.cutLabel}</span>}
           </span>
-        </summary>
-        {c.uses.length === 0 ? (
-          <p className="px-4 pb-4 text-sm text-muted-2">
-            No orders have used this coupon yet.
-            {c.usedCount > 0 && " (Its use counter predates the order ledger, so those earlier uses aren't itemised.)"}
-          </p>
-        ) : (
-          <div className="overflow-x-auto px-4 pb-4">
-            <table className="w-full min-w-[560px] text-sm">
-              <thead>
-                <tr className="border-b border-line-2 text-left text-muted">
-                  {["Customer", "Order", "Date", c.type === "FREE_SHIPPING" ? "Delivery waived" : "Deducted"].map((h) => (
-                    <th key={h} className="font-label pb-2 pr-4 text-[12px] tracking-[0.8px]">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {c.uses.map((u) => (
-                  <tr key={u.id} className="border-b border-line">
-                    <td className="py-2 pr-4">
-                      {u.customerId ? (
-                        <Link href={`/admin/customers/${u.customerId}`} prefetch={false} className="text-cyan hover:underline">
-                          {u.customerLabel}
-                        </Link>
-                      ) : (
-                        <span>
-                          {u.customerLabel} <span className="text-[12px] text-muted-2">(guest)</span>
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2 pr-4">
-                      <Link href={`/admin/orders/${u.orderId}`} prefetch={false} className="text-cyan hover:underline">
-                        {u.orderNumber}
-                      </Link>{" "}
-                      <StatusBadge status={u.orderStatus} />
-                    </td>
-                    <td className="whitespace-nowrap py-2 pr-4 text-muted"><LocalDate iso={u.at} withTime /></td>
-                    <td className="whitespace-nowrap py-2 text-lime">{formatTaka(u.amount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {c.redemptionCount > c.uses.length && (
-              <p className="mt-2 text-[12px] text-muted-2">
-                Showing the latest {maxUsesListed} of {c.redemptionCount} orders.
-              </p>
-            )}
-          </div>
-        )}
-      </details>
+          <span className={c.influencer.due > 0.004 ? "text-yellow" : "text-muted-2"}>
+            {c.influencer.due > 0.004
+              ? `Owed ${formatTakaPrecise(c.influencer.due)}`
+              : c.influencer.due < -0.004
+                ? `Paid ahead ${formatTakaPrecise(-c.influencer.due)}`
+                : "Nothing owed"}
+          </span>
+        </div>
+      )}
+
+      <Link
+        href={`/admin/discounts/${c.id}`}
+        prefetch={false}
+        className="flex items-center justify-between border-t border-line px-4 py-2.5 text-sm text-muted hover:text-paper"
+      >
+        <span>
+          Every order that used it, what it cost{c.influencer ? " and the influencer's cut" : ""}
+        </span>
+        <span className="text-lime">Open →</span>
+      </Link>
     </div>
   );
 }

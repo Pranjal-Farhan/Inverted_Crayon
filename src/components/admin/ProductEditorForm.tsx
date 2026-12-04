@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState, useTransition } from "react";
 import {
@@ -1115,9 +1116,9 @@ export function ProductEditorForm({
           {couponOptions.length === 0 ? (
             <p className="text-[13px] text-muted-2">
               No product-locked coupons yet — create one in{" "}
-              <a href="/admin/discounts" className="text-cyan hover:underline">
+              <Link href="/admin/discounts" className="text-cyan hover:underline">
                 Discounts
-              </a>{" "}
+              </Link>{" "}
               and choose &ldquo;Product-locked&rdquo;.
             </p>
           ) : (

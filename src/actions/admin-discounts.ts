@@ -109,9 +109,13 @@ export async function deleteDiscount(id: string): Promise<SaveDiscountResult> {
   await requireAdmin();
   const coupon = await db.discount.findUnique({
     where: { id },
-    select: { usedCount: true, _count: { select: { redemptions: true } } },
+    select: { usedCount: true, _count: { select: { redemptions: true, payouts: true } } },
   });
   if (!coupon) return { ok: true };
+  // The payments made to a coupon's owner are a financial record: they go only if the coupon is deleted on purpose, never as a side effect.
+  if (coupon._count.payouts > 0) {
+    return { ok: false, error: "Payments to this coupon's owner are recorded against it — deactivate it instead so that record is kept." };
+  }
   const uses = Math.max(coupon.usedCount, coupon._count.redemptions);
   if (uses > 0) {
     return {

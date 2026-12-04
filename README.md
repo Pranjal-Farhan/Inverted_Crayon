@@ -191,6 +191,17 @@ Every message the site sends is one entry in `src/lib/message-templates.ts`, sen
 
 **Cancellation requests.** A customer can ask to cancel an order that hasn't shipped from its page in their account. They are emailed straight away to say the request was received, the brand is emailed once, and the admin order page shows a "Customer requested cancellation" banner with the reason. Nothing is cancelled automatically — an admin or staff member decides. **Cancel order** on the admin order page (for an order that hasn't been sent for delivery) cancels it, puts its stock back and emails the customer the cancellation confirmation; a **Refund** on such an order that the customer had asked to cancel does the same, including the customer email. Both emails carry the PDF receipt, and both wordings are editable in Templates.
 
+## Coupons: what each one costs, and the influencer's cut
+
+**Admin → Discounts.** Every coupon shows what it has **cost so far** and, for admins, who it belongs to and what is **owed** to them. **Click a coupon's code** (or "Orders & cost") to open its own page:
+
+- **Cost.** How many orders used it, the **discount given** (for a free-delivery coupon, the delivery waived), the total the customers paid, and — for admins — the **total cost of the coupon** (discount + the influencer's cut).
+- **Every order that used it**, newest first, each linking to the order: date, customer, status, the discount on that order, the order total and (admins) the cut it earned. Filter by *Counted* (delivered, or paid in advance), *Waiting for delivery*, or *Not counted* (cancelled, refunded, returned, or a test order left out of the finance reports — the sale didn't happen, so neither the discount nor the cut is counted). The coupon code on an order page links back here.
+- **Influencer & cut (admins only).** Type the influencer's name (and contact) and the cut they were promised: **a percentage** of what the customer paid for the items (after the coupon is taken off, delivery not included) or **a fixed amount per order**. Every new order that uses the code earns that cut, fixed at the rate in force when the order was placed. The first time you set a cut on a coupon that already has orders, it offers to **work it out for those orders too**. The page then shows **cut earned** (on counted orders), **waiting** (added once those orders are delivered), **paid so far** and **due now**.
+- **Paying them.** Under *Record a payment* enter what you paid, the date and how, and **due now** drops by that amount — **Paid it all** brings it to ৳0 in one click. New orders then start adding to it again. Every payment is listed (with who recorded it) and can be removed if entered by mistake; paying more than is owed asks first and the extra shows as "paid ahead", used up by future cuts.
+
+Staff (who can't open Finance) still see each coupon's orders and cost, but not influencer names, cuts, payments or amounts owed. A coupon with payments recorded can't be deleted (deactivate it instead). One additive migration (`20261204090000_coupon_cost_and_influencer_cut`). The influencer payments are **not** added to Finance → Expenses automatically.
+
 ## Free delivery tags
 
 Each product's admin editor (Organize panel) has a **Free delivery** field — None / Inside Dhaka / Nationwide — that renders as a tag on that product's PDP next to Add to cart. Purely informational (it doesn't currently zero out the shipping line at checkout, which is calculated per-order from the shipping zone).
