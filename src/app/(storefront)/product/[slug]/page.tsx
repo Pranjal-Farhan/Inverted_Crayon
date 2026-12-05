@@ -59,6 +59,7 @@ export default async function ProductPage({ params }: Props) {
     stockQty: v.stockQty,
     price: variantPrices[v.id],
     preorderAdvanceAmount: v.preorderAdvanceAmount != null ? toNumber(v.preorderAdvanceAmount) : null,
+    lowStockThreshold: v.lowStockThreshold,
   }));
 
   return (

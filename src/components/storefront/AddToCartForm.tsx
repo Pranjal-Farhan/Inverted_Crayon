@@ -20,21 +20,29 @@ export type VariantOption = {
   price: number;
   /** Null = this variant isn't preorder-eligible once sold out. Set (incl. 0) = it is. */
   preorderAdvanceAmount: number | null;
+  /** In stock but at or below this many = "low stock" (the "Low@" column in the product editor). */
+  lowStockThreshold: number;
 };
 
 function variantPreorderEligible(v: VariantOption): boolean {
   return v.stockQty <= 0 && v.preorderAdvanceAmount != null;
 }
 
-type SizeState = "in-stock" | "preorder" | "sold-out";
+/** Same rule as the admin's "Low stock" count: some left, but no more than the size's own low number. */
+function variantLowStock(v: VariantOption): boolean {
+  return v.stockQty > 0 && v.stockQty <= v.lowStockThreshold;
+}
+
+type SizeState = "in-stock" | "low-stock" | "preorder" | "sold-out";
 
 /**
  * What a size can be, each with its own colour scheme and a word that says so — the word is what
- * makes the row readable at a glance (colour on its own wasn't enough). Green-yellow (lime) is
- * in stock, yellow is out of stock but open to preorder, red is sold out. An idle tile is a tinted
- * outline; the size that's picked fills solid in its own colour, so a sold-out size can never pass
- * for an available one. Preorder and sold-out tiles are dashed (neither is in stock) and sold-out
- * sizes are also crossed out, so the state never depends on colour alone.
+ * makes the row readable at a glance (colour on its own wasn't enough). Lime is in stock, cyan is in
+ * stock but running low (the same cyan as the "Limited" tag), yellow is out of stock but open to
+ * preorder, red is sold out. An idle tile is a tinted outline; the size that's picked fills solid in
+ * its own colour, so a sold-out size can never pass for an available one. Preorder and sold-out
+ * tiles are dashed (neither is in stock) and sold-out sizes are also crossed out, so the state never
+ * depends on colour alone.
  */
 const SIZE_LOOK: Record<SizeState, { word: string; idle: string; idleWord: string; picked: string }> = {
   // The tints are mixed into solid colours (not see-through ones) so the page's faint background
@@ -44,6 +52,12 @@ const SIZE_LOOK: Record<SizeState, { word: string; idle: string; idleWord: strin
     idle: "border-lime bg-[color-mix(in_srgb,var(--color-ic-lime)_10%,var(--color-ic-ink))] text-paper hover:bg-[color-mix(in_srgb,var(--color-ic-lime)_24%,var(--color-ic-ink))]",
     idleWord: "text-lime",
     picked: "border-lime bg-lime text-ink",
+  },
+  "low-stock": {
+    word: "LOW STOCK",
+    idle: "border-cyan bg-[color-mix(in_srgb,var(--color-ic-cyan)_10%,var(--color-ic-ink))] text-paper hover:bg-[color-mix(in_srgb,var(--color-ic-cyan)_24%,var(--color-ic-ink))]",
+    idleWord: "text-cyan",
+    picked: "border-cyan bg-cyan text-ink",
   },
   preorder: {
     word: "PREORDER",
@@ -152,7 +166,7 @@ export function AddToCartForm({
           const v = variants.find((x) => x.size === s && x.color === color);
           const vEligible = Boolean(v) && variantPreorderEligible(v!);
           const disabled = !v || (v.stockQty <= 0 && !vEligible);
-          const look = SIZE_LOOK[disabled ? "sold-out" : vEligible ? "preorder" : "in-stock"];
+          const look = SIZE_LOOK[disabled ? "sold-out" : vEligible ? "preorder" : v && variantLowStock(v) ? "low-stock" : "in-stock"];
           const picked = size === s;
           return (
             <button
@@ -168,7 +182,8 @@ export function AddToCartForm({
               } ${picked ? look.picked : look.idle}`}
             >
               <span className={`text-[18px] leading-none ${disabled ? "line-through" : ""}`}>{s}</span>
-              <span className={`text-[10px] leading-none tracking-[0.7px] ${picked ? "" : look.idleWord}`}>{look.word}</span>
+              {/* Slightly tighter lettering on the narrowest phones, where "LOW STOCK" would otherwise touch the edges. */}
+              <span className={`whitespace-nowrap text-[10px] leading-none tracking-[0.3px] min-[360px]:tracking-[0.7px] ${picked ? "" : look.idleWord}`}>{look.word}</span>
             </button>
           );
         })}
@@ -246,7 +261,11 @@ export function AddToCartForm({
           {preorderEligible ? (
             <span className="text-yellow">Preorder Now and Our Sales Agent Will Reach Out</span>
           ) : variantStock > 0 ? (
-            <span className="text-lime">{variantStock} in stock</span>
+            variantLowStock(variant) ? (
+              <span className="text-cyan">Only {variantStock} left</span>
+            ) : (
+              <span className="text-lime">{variantStock} in stock</span>
+            )
           ) : (
             <span className="text-error">Out of stock in this size</span>
           )}
