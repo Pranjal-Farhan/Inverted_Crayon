@@ -26,19 +26,38 @@ function variantPreorderEligible(v: VariantOption): boolean {
   return v.stockQty <= 0 && v.preorderAdvanceAmount != null;
 }
 
+type SizeState = "in-stock" | "preorder" | "sold-out";
+
 /**
- * How a size tile looks. Colour carries the meaning so the row reads at a glance: a bright white
- * outline is in stock, red is out of stock, yellow is out of stock but open to preorder, and the
- * solid fill is the size that's picked (lime, or red when that size has sold out — it must never
- * look like an available size). The cross-out and dashed border on out-of-stock tiles say the same
- * thing without colour, for anyone who can't tell the colours apart.
+ * What a size can be, each with its own colour scheme and a word that says so — the word is what
+ * makes the row readable at a glance (colour on its own wasn't enough). Green-yellow (lime) is
+ * in stock, yellow is out of stock but open to preorder, red is sold out. An idle tile is a tinted
+ * outline; the size that's picked fills solid in its own colour, so a sold-out size can never pass
+ * for an available one. Preorder and sold-out tiles are dashed (neither is in stock) and sold-out
+ * sizes are also crossed out, so the state never depends on colour alone.
  */
-function sizeTileClass({ selected, soldOut, preorder }: { selected: boolean; soldOut: boolean; preorder: boolean }): string {
-  if (selected) return soldOut ? "border-error bg-error text-ink line-through" : "border-lime bg-lime text-ink";
-  if (soldOut) return "cursor-not-allowed border-dashed border-error/70 bg-error/10 text-error line-through";
-  if (preorder) return "border-yellow bg-yellow/[0.08] text-yellow hover:bg-yellow/20";
-  return "border-paper/80 bg-panel-2 text-paper hover:border-lime hover:text-lime";
-}
+const SIZE_LOOK: Record<SizeState, { word: string; idle: string; idleWord: string; picked: string }> = {
+  // The tints are mixed into solid colours (not see-through ones) so the page's faint background
+  // doodles don't show through the tiles and muddy the writing.
+  "in-stock": {
+    word: "IN STOCK",
+    idle: "border-lime bg-[color-mix(in_srgb,var(--color-ic-lime)_10%,var(--color-ic-ink))] text-paper hover:bg-[color-mix(in_srgb,var(--color-ic-lime)_24%,var(--color-ic-ink))]",
+    idleWord: "text-lime",
+    picked: "border-lime bg-lime text-ink",
+  },
+  preorder: {
+    word: "PREORDER",
+    idle: "border-dashed border-yellow bg-[color-mix(in_srgb,var(--color-ic-yellow)_10%,var(--color-ic-ink))] text-yellow hover:bg-[color-mix(in_srgb,var(--color-ic-yellow)_24%,var(--color-ic-ink))]",
+    idleWord: "",
+    picked: "border-yellow bg-yellow text-ink",
+  },
+  "sold-out": {
+    word: "SOLD OUT",
+    idle: "cursor-not-allowed border-dashed border-error/70 bg-[color-mix(in_srgb,var(--color-ic-error)_10%,var(--color-ic-ink))] text-error",
+    idleWord: "",
+    picked: "border-error bg-error text-ink",
+  },
+};
 
 export function AddToCartForm({
   productId,
@@ -68,6 +87,8 @@ export function AddToCartForm({
     () => (variants.some((v) => v.size === ONE_SIZE) ? [ONE_SIZE] : APPAREL_SIZES),
     [variants],
   );
+
+  const oneSize = sizes[0] === ONE_SIZE;
 
   const [color, setColor] = useState(colors[0]);
   const [size, setSize] = useState(sizes[0]);
@@ -125,24 +146,29 @@ export function AddToCartForm({
       </div>
 
       <p className="optlab mb-2 font-label text-sm tracking-[1.6px] text-muted">SIZE</p>
-      <div className="mb-5.5 flex flex-wrap gap-2">
+      {/* Six equal columns, so the whole row of sizes (and its written statuses) fits a phone's width. */}
+      <div className={`mb-5.5 ${oneSize ? "flex" : "grid max-w-[440px] grid-cols-6 gap-1.5"}`}>
         {sizes.map((s) => {
           const v = variants.find((x) => x.size === s && x.color === color);
           const vEligible = Boolean(v) && variantPreorderEligible(v!);
           const disabled = !v || (v.stockQty <= 0 && !vEligible);
+          const look = SIZE_LOOK[disabled ? "sold-out" : vEligible ? "preorder" : "in-stock"];
+          const picked = size === s;
           return (
             <button
               key={s}
               onClick={() => !disabled && setSize(s)}
               disabled={disabled}
+              aria-pressed={picked}
               title={v && v.stockQty <= 0 ? (vEligible ? "Out of stock — open to preorder" : "Out of stock") : undefined}
-              // The letter sizes are square tiles; "One Size" is wider than 46px, so that one tile
-              // grows to fit its label instead of wrapping onto a second line and being cut off.
-              className={`grid h-[46px] place-items-center border-2 font-label text-[17px] transition-colors ${
-                s === ONE_SIZE ? "whitespace-nowrap px-4" : "w-[46px]"
-              } ${sizeTileClass({ selected: size === s, soldOut: disabled, preorder: vEligible })}`}
+              // "One Size" is wider than a letter size's column, so that single tile sizes to its label
+              // instead of wrapping onto a second line and being cut off.
+              className={`flex h-14 flex-col items-center justify-center gap-1 border-2 font-label transition-colors ${
+                oneSize ? "min-w-24 whitespace-nowrap px-4" : "w-full"
+              } ${picked ? look.picked : look.idle}`}
             >
-              {s}
+              <span className={`text-[18px] leading-none ${disabled ? "line-through" : ""}`}>{s}</span>
+              <span className={`text-[10px] leading-none tracking-[0.7px] ${picked ? "" : look.idleWord}`}>{look.word}</span>
             </button>
           );
         })}
@@ -216,11 +242,14 @@ export function AddToCartForm({
         <p className="text-[13px] text-muted">
           {formatTaka(variant.price)}
           {" · "}
-          {preorderEligible
-            ? "Preorder Now and Our Sales Agent Will Reach Out"
-            : variantStock > 0
-              ? `${variantStock} in stock`
-              : "Out of stock in this size"}
+          {/* Same colours as the size tiles above, so the line under the buttons agrees with the picked size. */}
+          {preorderEligible ? (
+            <span className="text-yellow">Preorder Now and Our Sales Agent Will Reach Out</span>
+          ) : variantStock > 0 ? (
+            <span className="text-lime">{variantStock} in stock</span>
+          ) : (
+            <span className="text-error">Out of stock in this size</span>
+          )}
         </p>
       )}
 
