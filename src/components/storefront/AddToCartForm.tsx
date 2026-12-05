@@ -97,25 +97,27 @@ export function AddToCartForm({
   deliveryChargeOutsideDhaka?: number | null;
 }) {
   const colors = useMemo(() => [...new Set(variants.map((v) => v.color))], [variants]);
-  // Every color carries the same fixed, permanent size set (see ProductEditorForm.tsx's
-  // addColor()) — shown in this exact order left to right regardless of which size the admin
-  // happened to save first, with the existing disabled/crossed-out treatment below covering
-  // anything actually out of stock (or, for legacy data saved before a size existed, simply
-  // missing — `v` comes back undefined and the button disables the same way).
-  const sizes = useMemo(
-    () =>
-      variants.some((v) => v.size === ONE_SIZE)
-        ? [ONE_SIZE]
-        : variants.some((v) => v.size === "XS")
-          ? APPAREL_SIZES_XS
-          : APPAREL_SIZES,
-    [variants],
-  );
+  // Every color comes in the same sizes (the admin picks them per product, in
+  // ProductEditorForm.tsx) — shown in the standard order left to right regardless of which size was
+  // saved first. A size that's out of stock gets the sold-out / preorder treatment below; a size the
+  // product simply doesn't come in isn't shown at all (and for legacy data where one color lacks a
+  // size the others have, `v` comes back undefined and that button is disabled like a sold-out one).
+  const sizes = useMemo(() => {
+    if (variants.some((v) => v.size === ONE_SIZE)) return [ONE_SIZE];
+    // Only the sizes this product actually comes in — the admin can leave sizes out (e.g. no XXXL).
+    const have = new Set(variants.map((v) => v.size));
+    const list = APPAREL_SIZES_XS.filter((s) => have.has(s));
+    return list.length > 0 ? list : [...APPAREL_SIZES];
+  }, [variants]);
 
   const oneSize = sizes[0] === ONE_SIZE;
 
   const [color, setColor] = useState(colors[0]);
-  const [size, setSize] = useState(sizes[0]);
+  // Start on the first size that's in stock for the first color (not just the first size — a size like
+  // XS can be sold out, and the page shouldn't open on "Preorder" when other sizes can be bought now).
+  const [size, setSize] = useState(
+    () => sizes.find((s) => variants.some((v) => v.color === colors[0] && v.size === s && v.stockQty > 0)) ?? sizes[0],
+  );
   const [qty, setQty] = useState(1);
   const [notifyOpen, setNotifyOpen] = useState(false);
   const { addLine } = useCart();

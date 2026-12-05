@@ -23,7 +23,7 @@ import type { ManufacturerLinkRow } from "@/actions/admin-manufacturer-links";
 import { DEFAULT_SIZE_GUIDE_COLUMNS, type SizeGuideRow, type SizeGuideTemplateOption } from "@/lib/size-guide";
 import { slugify } from "@/lib/slugify";
 import { describeStage, uploadProductPhotos, type UploadStage } from "@/lib/client-upload";
-import { detectSizingMode, sizesForMode, type SizingMode } from "@/lib/sizes";
+import { APPAREL_SIZES, APPAREL_SIZES_XS, ONE_SIZE, orderSizes, type SizingMode } from "@/lib/sizes";
 import { formatTaka } from "@/lib/money";
 import { COUPON_STATUS_LABEL } from "@/lib/coupon-format";
 import type { CouponOption } from "@/lib/coupon-options";
@@ -103,14 +103,13 @@ type VariantRow = {
 type IncomingVariantRow = Omit<VariantRow, "groupId" | "skuSeed" | "skuOverride">;
 
 /** A product's variants are grouped into one block per color, each block always holding exactly
- * the sizes its sizing mode calls for (6 apparel sizes, or the single "One Size"). Existing data
- * saved before this scheme (or from before XXXL existed) can be missing a size within a color —
- * this fills those in as fresh, unsaved rows (0 stock) so the editor always shows the complete,
- * permanent set, and the gap is closed for good the next time the product is saved. Pure given
+ * the sizes this product comes in (`sizes` — chosen per product, or the single "One Size"). Existing
+ * data can be missing a size within a color (saved before a size existed, say) — this fills those
+ * in as fresh, unsaved rows (0 stock) so every color block is complete, and the gap is closed for
+ * good the next time the product is saved. Pure given
  * `seedBase` (from useId(), stable across SSR/hydration — see hashToken), so it's safe to call
  * from a useState initializer during render, unlike the ref-based nextSkuSeed(). */
-function backfillColorGroups(rows: IncomingVariantRow[], mode: SizingMode, seedBase: string): VariantRow[] {
-  const sizes = sizesForMode(mode);
+function backfillColorGroups(rows: IncomingVariantRow[], sizes: readonly string[], seedBase: string): VariantRow[] {
   const order: string[] = [];
   const byColor = new Map<string, IncomingVariantRow[]>();
   for (const r of rows) {
@@ -246,15 +245,22 @@ export function ProductEditorForm({
   const [tagLimited, setTagLimited] = useState(initial?.tagLimited ?? false);
   const [tagBestseller, setTagBestseller] = useState(initial?.tagBestseller ?? false);
   const [couponIds, setCouponIds] = useState<string[]>(initial?.couponIds ?? []);
-  // A saved product's mode is read straight off its own data (any "One Size" variant means
-  // one-size); a brand-new product has no variants yet to read, so the admin picks explicitly.
+  // One-size or apparel is read straight off a saved product's own data (any "One Size" variant
+  // means one-size); a brand-new product has no variants yet to read, so the admin picks explicitly.
   // The picker only matters before the first color exists — see its render guard below.
   const [sizingMode, setSizingMode] = useState<SizingMode>(() =>
-    initial?.variants.length ? detectSizingMode(initial.variants.map((v) => v.size)) : "APPAREL",
+    initial?.variants.some((v) => v.size === ONE_SIZE) ? "ONE_SIZE" : "APPAREL",
+  );
+  // The sizes this product comes in, in the standard order — the same for every color. A saved
+  // product's are whatever its variants carry; a new apparel product starts with S–XXXL and the
+  // admin switches sizes on and off (XS is off to begin with).
+  const [sizeSet, setSizeSet] = useState<string[]>(() =>
+    initial?.variants.length ? orderSizes(initial.variants.map((v) => v.size)) : [...APPAREL_SIZES],
   );
   const [variants, setVariants] = useState<VariantRow[]>(() =>
-    initial?.variants.length ? backfillColorGroups(initial.variants, sizingMode, skuSeedBase) : [],
+    initial?.variants.length ? backfillColorGroups(initial.variants, sizeSet, skuSeedBase) : [],
   );
+  const [removingSize, setRemovingSize] = useState<string | null>(null);
   const colorCounter = useRef(0);
 
   /** A row's stable identity for React keys and updates — `id` once saved, else the `skuSeed`
@@ -268,16 +274,15 @@ export function ProductEditorForm({
     setVariants((rows) => rows.map((r) => (variantKey(r) === key ? { ...r, ...patch } : r)));
   }
 
-  /** Adds one full color block at once: every size the current sizing mode calls for, each its
-   * own row, never added or removed individually — see backfillColorGroups() for why sizes
-   * themselves are never a loose per-row concern any more. */
+  /** Adds one full color block at once: every size this product comes in, each its own row. Sizes are
+   * switched on and off for the whole product (toggleSize), never row by row. */
   function addColor() {
     colorCounter.current += 1;
     const placeholderColor = `Color ${colorCounter.current}`;
     const groupId = `new:${colorCounter.current}:${skuSeedBase}`;
     setVariants((rows) => [
       ...rows,
-      ...sizesForMode(sizingMode).map((size) => ({
+      ...sizeSet.map((size) => ({
         sku: "",
         skuSeed: nextSkuSeed(),
         groupId,
@@ -303,16 +308,16 @@ export function ProductEditorForm({
   function updateColorHex(groupId: string, hex: string) {
     setVariants((rows) => rows.map((r) => (r.groupId === groupId ? { ...r, colorHex: hex } : r)));
   }
-  /** For a product that already exists with the six apparel sizes: adds an XS row (0 stock) to every
-   * color and switches the product to the seven-size scale. Nothing is saved until Save product. */
-  function addXsSize() {
+  /** Puts a size on the product: an empty (0 stock) row for it in every color. Nothing is saved
+   * until Save product. */
+  function addSize(size: string) {
     const firstOfGroup = new Map<string, VariantRow>();
     for (const r of variants) if (!firstOfGroup.has(r.groupId)) firstOfGroup.set(r.groupId, r);
     const added: VariantRow[] = [...firstOfGroup.values()].map((f) => ({
       sku: "",
       skuSeed: nextSkuSeed(),
       groupId: f.groupId,
-      size: "XS",
+      size,
       color: f.color,
       colorHex: f.colorHex,
       stockQty: 0,
@@ -322,7 +327,20 @@ export function ProductEditorForm({
       noPreorder: false,
     }));
     setVariants((rows) => [...rows, ...added]);
-    setSizingMode("APPAREL_XS");
+    setSizeSet((sizes) => orderSizes([...sizes, size]));
+  }
+  /** Takes a size off the product: its row in every color goes when Save product is pressed. */
+  function removeSize(size: string) {
+    setVariants((rows) => rows.filter((r) => r.size !== size));
+    setSizeSet((sizes) => sizes.filter((x) => x !== size));
+    setRemovingSize(null);
+  }
+  function toggleSize(size: string) {
+    if (!sizeSet.includes(size)) return addSize(size);
+    if (sizeSet.length <= 1) return; // a product always comes in at least one size
+    // A size that was saved, or has stock typed in, is removed only after the admin confirms.
+    if (variants.some((r) => r.size === size && (r.id || r.stockQty > 0))) setRemovingSize(size);
+    else removeSize(size);
   }
   function removeColor(groupId: string) {
     setVariants((rows) => rows.filter((r) => r.groupId !== groupId));
@@ -332,7 +350,7 @@ export function ProductEditorForm({
    * into the fixed canonical size order regardless of the underlying array's own order (a
    * backfilled row is appended at the end of its group, not inserted in place). */
   const colorGroups = useMemo(() => {
-    const sizeOrder = sizesForMode(sizingMode);
+    const sizeOrder: readonly string[] = [...APPAREL_SIZES_XS, ONE_SIZE];
     const order: string[] = [];
     const byGroup = new Map<string, VariantRow[]>();
     for (const v of variants) {
@@ -346,7 +364,7 @@ export function ProductEditorForm({
       const rows = [...byGroup.get(groupId)!].sort((a, b) => sizeOrder.indexOf(a.size) - sizeOrder.indexOf(b.size));
       return { groupId, color: rows[0]?.color ?? "", rows };
     });
-  }, [variants, sizingMode]);
+  }, [variants]);
 
   const [sgColumns, setSgColumns] = useState<string[]>(initial?.sizeGuide?.columns ?? DEFAULT_SIZE_GUIDE_COLUMNS);
   const [sgRows, setSgRows] = useState<SizeGuideRow[]>(initial?.sizeGuide?.rows ?? []);
@@ -738,8 +756,8 @@ export function ProductEditorForm({
 
         <Panel title="Variants — colors" className="mt-4.5">
           <p className="mb-2 text-[12px] text-muted-2">
-            Every color gets the full, permanent size set automatically — {sizingMode === "ONE_SIZE" ? "the single \"One Size\"" : `all ${sizesForMode(sizingMode).length} of ${sizesForMode(sizingMode).join(", ")}`} — there&apos;s no
-            adding or removing individual sizes any more. Stock for an existing variant updates live with the +/−
+            Every color comes in the same sizes — {sizingMode === "ONE_SIZE" ? "the single \"One Size\"" : "pick which ones below"}.
+            Stock for an existing variant updates live with the +/−
             stepper (or edit the number directly) — it saves immediately, independent of the Save product button
             below. A size that sells out is <strong className="text-paper">open to preorder automatically</strong> — the
             shop shows it as SOLD OUT · PREORDER and our sales agent follows up. Tick{" "}
@@ -751,27 +769,69 @@ export function ProductEditorForm({
             <Field label="Sizing" className="mb-3">
               <select
                 value={sizingMode}
-                onChange={(e) => setSizingMode(e.target.value as SizingMode)}
+                onChange={(e) => {
+                  const mode = e.target.value as SizingMode;
+                  setSizingMode(mode);
+                  setSizeSet(mode === "ONE_SIZE" ? [ONE_SIZE] : [...APPAREL_SIZES]);
+                }}
                 className={inputClass}
               >
-                <option value="APPAREL">Apparel — S, M, L, XL, XXL, XXXL</option>
-                <option value="APPAREL_XS">Apparel with XS — XS, S, M, L, XL, XXL, XXXL</option>
+                <option value="APPAREL">Apparel — choose which sizes below</option>
                 <option value="ONE_SIZE">One Size — bags, beanies, snapbacks, etc.</option>
               </select>
               <p className="mt-1 text-[12px] text-muted-2">Locked in once the first color is added.</p>
             </Field>
           )}
 
-          {variants.length > 0 && sizingMode === "APPAREL" && (
-            <div className="mb-3 flex flex-wrap items-center gap-3 border border-dashed border-line-2 px-3 py-2.5">
-              <button type="button" onClick={addXsSize} className="border border-line-2 px-3 py-1.5 text-[13px] hover:border-lime">
-                + Add XS size
-              </button>
-              <span className="text-[12px] text-muted-2">
-                Adds an XS row (0 stock) to every color below. Set its stock, then press Save product.
-              </span>
+          {sizingMode === "APPAREL" && (
+            <div className="mb-3">
+              <p className="mb-1.5 font-label text-[13px] tracking-[1px] text-muted">SIZES THIS PRODUCT COMES IN</p>
+              <div className="flex flex-wrap gap-1.5">
+                {APPAREL_SIZES_XS.map((size) => {
+                  const on = sizeSet.includes(size);
+                  const onlyOne = on && sizeSet.length <= 1;
+                  return (
+                    <button
+                      key={size}
+                      type="button"
+                      aria-pressed={on}
+                      disabled={onlyOne}
+                      onClick={() => toggleSize(size)}
+                      title={onlyOne ? "A product comes in at least one size" : on ? `Remove ${size} from every color` : `Add ${size} to every color`}
+                      className={`h-9 min-w-12 border-2 px-2 font-label text-[15px] ${
+                        on ? "border-lime bg-lime/15 text-paper" : "border-dashed border-line-2 text-muted-2 hover:border-lime hover:text-paper"
+                      } ${onlyOne ? "cursor-not-allowed" : ""}`}
+                    >
+                      {size}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-[12px] text-muted-2">
+                Click a size to add it to, or take it off, every color. The shop only shows the sizes that are on. Nothing is
+                saved or deleted until you press Save product; past orders keep their record.
+              </p>
             </div>
           )}
+
+          <ConfirmDialog
+            open={removingSize !== null}
+            title={`Remove size ${removingSize ?? ""}?`}
+            confirmLabel="Yes, remove it"
+            cancelLabel="No, keep it"
+            onCancel={() => setRemovingSize(null)}
+            onConfirm={() => removingSize && removeSize(removingSize)}
+          >
+            <p>
+              This takes <strong className="text-paper">{removingSize}</strong> off every color — the shop stops showing it.
+              {(() => {
+                const rows = variants.filter((r) => r.size === removingSize);
+                const stock = rows.reduce((n, r) => n + r.stockQty, 0);
+                return stock > 0 ? ` The ${stock} in stock across ${rows.length} ${rows.length === 1 ? "row" : "rows"} goes with it.` : "";
+              })()}
+            </p>
+            <p>It only happens when you press Save product. Past orders keep their line items.</p>
+          </ConfirmDialog>
 
           {colorGroups.map(({ groupId, color, rows }) => (
             <div key={groupId} className="mb-4 border border-line-2 p-3">

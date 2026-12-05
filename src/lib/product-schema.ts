@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { APPAREL_SIZES, APPAREL_SIZES_XS, ONE_SIZE } from "@/lib/sizes";
+import { APPAREL_SIZES_XS, ONE_SIZE, orderSizes } from "@/lib/sizes";
 import { MAX_SIZE_GUIDE_COLUMNS } from "@/lib/size-guide";
 
 // The product form's data shape and its validation rules, in one place that is NOT a "use server"
@@ -88,29 +88,36 @@ export const productSchema = z.object({
   if (data.discountType === "AMOUNT" && data.discountValue != null && data.discountValue >= data.basePrice) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["discountValue"], message: "Amount off must be less than the base price." });
   }
-  // Every color must carry exactly the sizes its own mode calls for — no fewer (an incomplete
-  // block), no more (a duplicate), and never a mix of apparel sizes and "One Size" under one
-  // color. The admin editor can't actually produce anything else (addColor()/backfillColorGroups()
-  // always emit a complete, single-mode block), so this only ever fires against a payload that
-  // didn't come from that UI.
+  // A product comes in some of the standard sizes (or just "One Size"), and every color comes in
+  // the same ones — no size twice under a color, never a mix of apparel sizes and "One Size", and
+  // no color with a size the others lack. The admin editor can't actually produce anything else
+  // (it adds and removes a size for every color at once), so this only ever fires against a
+  // payload that didn't come from that UI.
   const byColor = new Map<string, string[]>();
   for (const v of data.variants) {
     const key = v.color.trim().toLowerCase();
     if (!byColor.has(key)) byColor.set(key, []);
     byColor.get(key)!.push(v.size);
   }
+  let firstColor: string | null = null;
+  let firstSet: Set<string> | null = null;
   for (const [colorKey, sizes] of byColor) {
-    const isOneSize = sizes.includes(ONE_SIZE);
-    const hasXs = sizes.includes("XS");
-    const expected: readonly string[] = isOneSize ? [ONE_SIZE] : hasXs ? APPAREL_SIZES_XS : APPAREL_SIZES;
     const sizeSet = new Set(sizes);
-    const matches = sizes.length === expected.length && sizeSet.size === expected.length && expected.every((s) => sizeSet.has(s));
-    if (!matches) {
+    if (sizeSet.size !== sizes.length) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Color "${colorKey}" lists a size more than once.` });
+      continue;
+    }
+    if (sizeSet.has(ONE_SIZE) && sizes.length > 1) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Color "${colorKey}" must have exactly one "One Size" variant.` });
+      continue;
+    }
+    if (firstSet === null) {
+      firstColor = colorKey;
+      firstSet = sizeSet;
+    } else if (sizeSet.size !== firstSet.size || [...sizeSet].some((s) => !firstSet!.has(s))) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: isOneSize
-          ? `Color "${colorKey}" must have exactly one "One Size" variant.`
-          : `Color "${colorKey}" must have all ${expected.length} sizes (${expected.join(", ")}).`,
+        message: `Every color must come in the same sizes — "${colorKey}" has ${orderSizes(sizeSet).join(", ")} but "${firstColor}" has ${orderSizes(firstSet).join(", ")}.`,
       });
     }
   }

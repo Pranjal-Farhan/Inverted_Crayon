@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ONE_SIZE, sizesForMode, type SizingMode } from "@/lib/sizes";
+import { APPAREL_SIZES_XS, ONE_SIZE, orderSizes, sizesForMode, type SizingMode } from "@/lib/sizes";
 import { MAX_SIZE_GUIDE_COLUMNS } from "@/lib/size-guide";
 import { slugify } from "@/lib/slugify";
 import { formatProductValidationError, productSchema, type ProductFormInput } from "@/lib/product-schema";
@@ -136,6 +136,8 @@ const importProductSchema = z.strictObject({
   sizeGuide: sizeGuideSchema.nullable().optional(),
   /** APPAREL (default: S, M, L, XL, XXL, XXXL for every colour), APPAREL_XS (the same with XS in front) or ONE_SIZE. */
   sizing: z.preprocess(norm, z.enum(["APPAREL", "APPAREL_XS", "ONE_SIZE"])).optional(),
+  /** Just some of the apparel sizes, e.g. ["S", "M", "L", "XL"] (XS … XXXL) — the same for every colour. Overrides `sizing`. */
+  sizes: z.array(z.string().trim().min(1).max(10)).min(1).max(7).optional(),
   /** e.g. "SCRIB-{COLOR}-{SIZE}". Default: first six letters of the title + "-{COLOR}-{SIZE}". */
   skuPattern: z
     .string()
@@ -320,7 +322,15 @@ function convertOne(raw: unknown, index: number, ctx: ImportContext): Draft {
 
   // ---- sizes, colours, variants
   const sizingMode: SizingMode = p.sizing ?? "APPAREL";
-  const sizes = sizesForMode(sizingMode);
+  let sizes: readonly string[] = sizesForMode(sizingMode);
+  if (p.sizes) {
+    const wanted = p.sizes.map(canonicalSize);
+    const bad = wanted.filter((s) => !(APPAREL_SIZES_XS as readonly string[]).includes(s));
+    if (p.sizing === "ONE_SIZE") errors.push('Use either "sizing": "ONE_SIZE" or a "sizes" list, not both.');
+    else if (bad.length > 0) errors.push(`"sizes" can only list ${APPAREL_SIZES_XS.join(", ")} — not ${bad.map((s) => `"${s}"`).join(", ")}.`);
+    else if (new Set(wanted).size !== wanted.length) errors.push('"sizes" lists the same size twice.');
+    else sizes = orderSizes(wanted);
+  }
 
   // A duplicate colour name or code already explains any "same SKU" collision that follows, so
   // the SKU check below stays quiet about it rather than repeating the problem.

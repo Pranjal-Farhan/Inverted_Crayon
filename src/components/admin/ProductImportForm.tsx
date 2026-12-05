@@ -209,7 +209,7 @@ export function ProductImportForm() {
                 like {'{ "S": 2, "M": 5 }'}), <code>price</code> or <code>noPreorder</code>.
               </li>
               <li>
-                Every colour gets all six sizes (S–XXXL), all seven with XS using <code>{'"sizing": "APPAREL_XS"'}</code>, or just One Size with <code>{'"sizing": "ONE_SIZE"'}</code>. <code>stock</code> and <code>noPreorder</code> (true = a sold-out size doesn&apos;t take preorders; they do by default) at the top level apply to every
+                Every colour gets all six sizes (S–XXXL), just the ones in a <code>{'"sizes": ["S", "M", "L"]'}</code> list (XS–XXXL), or just One Size with <code>{'"sizing": "ONE_SIZE"'}</code>. <code>stock</code> and <code>noPreorder</code> (true = a sold-out size doesn&apos;t take preorders; they do by default) at the top level apply to every
                 variant (0 = preorder with everything paid on delivery; leave out for no preorder).
               </li>
               <li>
