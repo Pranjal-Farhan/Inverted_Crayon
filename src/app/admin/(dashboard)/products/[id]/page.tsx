@@ -84,6 +84,7 @@ export default async function EditProductPage({ params }: Props) {
           lowStockThreshold: v.lowStockThreshold,
           priceOverride: v.priceOverride != null ? toNumber(v.priceOverride) : null,
           preorderAdvanceAmount: v.preorderAdvanceAmount != null ? toNumber(v.preorderAdvanceAmount) : null,
+          noPreorder: v.noPreorder,
         })),
         images: product.images,
         manufacturerLinks: product.manufacturerLinks,

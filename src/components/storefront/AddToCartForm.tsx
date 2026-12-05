@@ -18,14 +18,17 @@ export type VariantOption = {
   colorHex: string | null;
   stockQty: number;
   price: number;
-  /** Null = this variant isn't preorder-eligible once sold out. Set (incl. 0) = it is. */
+  /** Legacy per-unit amount (never shown or charged — COD only); null counts as 0. */
   preorderAdvanceAmount: number | null;
+  /** The admin switched preorder off for this size: once sold out it stays plain SOLD OUT. */
+  noPreorder: boolean;
   /** In stock but at or below this many = "low stock" (the "Low@" column in the product editor). */
   lowStockThreshold: number;
 };
 
+/** Every sold-out size is open to preorder, unless the admin switched it off (see product-view.ts). */
 function variantPreorderEligible(v: VariantOption): boolean {
-  return v.stockQty <= 0 && v.preorderAdvanceAmount != null;
+  return v.stockQty <= 0 && !v.noPreorder;
 }
 
 /** Same rule as the low-stock count on the admin Products list: some left, but no more than the size's own low number. */
@@ -44,7 +47,7 @@ type SizeState = "in-stock" | "low-stock" | "preorder" | "sold-out";
  * tiles are dashed (neither is in stock) and sold-out sizes are also crossed out, so the state never
  * depends on colour alone.
  */
-const SIZE_LOOK: Record<SizeState, { word: string; idle: string; idleWord: string; picked: string }> = {
+const SIZE_LOOK: Record<SizeState, { word: string; note?: string; idle: string; idleWord: string; picked: string }> = {
   // The tints are mixed into solid colours (not see-through ones) so the page's faint background
   // doodles don't show through the tiles and muddy the writing.
   "in-stock": {
@@ -60,6 +63,8 @@ const SIZE_LOOK: Record<SizeState, { word: string; idle: string; idleWord: strin
     picked: "border-cyan bg-cyan text-ink",
   },
   preorder: {
+    // A preorder size is a sold-out size — the box says both, so nobody reads it as "in stock".
+    note: "SOLD OUT",
     word: "PREORDER",
     idle: "border-dashed border-yellow bg-[color-mix(in_srgb,var(--color-ic-yellow)_10%,var(--color-ic-ink))] text-yellow hover:bg-[color-mix(in_srgb,var(--color-ic-yellow)_24%,var(--color-ic-ink))]",
     idleWord: "",
@@ -141,7 +146,7 @@ export function AddToCartForm({
   const preorderEligible = Boolean(variant) && variantPreorderEligible(variant!);
   const soldOut = Boolean(variant) && variantStock <= 0 && !preorderEligible;
   const canAdd = Boolean(variant) && (variantStock > 0 || preorderEligible);
-  const advancePerUnit = preorderEligible ? (variant!.preorderAdvanceAmount ?? variant!.price) : 0;
+  const advancePerUnit = preorderEligible ? (variant!.preorderAdvanceAmount ?? 0) : 0;
 
   return (
     <div>
@@ -179,14 +184,17 @@ export function AddToCartForm({
               onClick={() => !disabled && setSize(s)}
               disabled={disabled}
               aria-pressed={picked}
-              title={v && v.stockQty <= 0 ? (vEligible ? "Out of stock — open to preorder" : "Out of stock") : undefined}
+              title={v && v.stockQty <= 0 ? (vEligible ? "Sold out — open to preorder" : "Sold out") : undefined}
               // "One Size" is wider than a letter size's column, so that single tile sizes to its label
               // instead of wrapping onto a second line and being cut off.
-              className={`flex h-14 flex-col items-center justify-center gap-1 border-2 font-label transition-colors ${
+              className={`flex min-h-[62px] flex-col items-center justify-center gap-1 border-2 font-label transition-colors ${
                 oneSize ? "min-w-24 whitespace-nowrap px-4" : "w-full"
               } ${picked ? look.picked : look.idle}`}
             >
               <span className={`text-[18px] leading-none ${disabled ? "line-through" : ""}`}>{s}</span>
+              {look.note && (
+                <span className={`whitespace-nowrap text-[9px] leading-none tracking-[0.3px] min-[360px]:tracking-[0.6px] ${picked ? "" : "text-error"}`}>{look.note}</span>
+              )}
               {/* Slightly tighter lettering on the narrowest phones, where "LOW STOCK" would otherwise touch the edges. */}
               <span className={`whitespace-nowrap text-[10px] leading-none tracking-[0.3px] min-[360px]:tracking-[0.7px] ${picked ? "" : look.idleWord}`}>{look.word}</span>
             </button>
@@ -198,7 +206,7 @@ export function AddToCartForm({
         <div key={variant?.id ?? "none"} className="preorder-pulse mb-4 flex items-center gap-2.5 border border-dashed border-yellow bg-yellow/[0.07] px-3.5 py-2.5 text-sm">
           <Crown className="h-[22px] w-6 shrink-0 text-yellow" />
           <span>
-            Out of stock in this size, but open to preorder — our sales agent will reach out.{" "}
+            This size is sold out, but it&apos;s open to preorder — our sales agent will reach out.{" "}
           </span>
         </div>
       )}
@@ -264,7 +272,11 @@ export function AddToCartForm({
           {" · "}
           {/* Same colours as the size tiles above, so the line under the buttons agrees with the picked size. */}
           {preorderEligible ? (
-            <span className="text-yellow">Preorder Now and Our Sales Agent Will Reach Out</span>
+            <>
+              <span className="text-error">Sold out in this size</span>
+              {" · "}
+              <span className="text-yellow">Preorder Now and Our Sales Agent Will Reach Out</span>
+            </>
           ) : variantStock > 0 ? (
             variantLowStock(variant) ? (
               <span className="text-cyan">Only {variantStock} left</span>
@@ -272,7 +284,7 @@ export function AddToCartForm({
               <span className="text-lime">{variantStock} in stock</span>
             )
           ) : (
-            <span className="text-error">Out of stock in this size</span>
+            <span className="text-error">Sold out in this size</span>
           )}
         </p>
       )}

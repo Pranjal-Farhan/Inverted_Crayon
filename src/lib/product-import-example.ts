@@ -25,7 +25,6 @@ export const IMPORT_EXAMPLE = `{
       "tags": ["NEW", "PREORDER"],
       "skuPattern": "SCRIB-{COLOR}-{SIZE}",
       "stock": 0,
-      "preorderAdvance": 0,
       "colors": [
         { "name": "Camel", "hex": "#C19A6B", "code": "CAM" },
         { "name": "Black", "hex": "#111111", "code": "BLA" }

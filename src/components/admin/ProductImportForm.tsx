@@ -16,10 +16,9 @@ const GENDER_LABEL = { MEN: "Men", WOMEN: "Women", UNISEX: "Unisex" } as const;
 const primaryButton = "btn-primary bg-lime px-4 py-2 font-impact text-sm text-ink disabled:opacity-50";
 const secondaryButton = "border border-line-2 px-3 py-2 text-sm hover:border-lime disabled:opacity-50";
 
-function preorderLabel(v: number | null | "mixed"): string {
-  if (v === "mixed") return "varies by colour";
-  if (v === null) return "off — shows as sold out at stock 0";
-  return v === 0 ? "on, ৳0 up front (everything on delivery)" : `on, ${formatTaka(v)} up front`;
+function preorderLabel(off: boolean | "mixed"): string {
+  if (off === "mixed") return "off for some colours";
+  return off ? "off — a sold-out size stays plain SOLD OUT" : "automatic — a sold-out size shows SOLD OUT · PREORDER";
 }
 
 /** Paste JSON → preview what would happen → create the products as Drafts, one at a time. */
@@ -207,10 +206,10 @@ export function ProductImportForm() {
               </li>
               <li>
                 <code>colors</code>: each has a <code>name</code>, a <code>hex</code> (#RRGGBB) and optionally a <code>code</code> for its SKUs, plus its own <code>stock</code> (one number, or per size
-                like {'{ "S": 2, "M": 5 }'}), <code>price</code> or <code>preorderAdvance</code>.
+                like {'{ "S": 2, "M": 5 }'}), <code>price</code> or <code>noPreorder</code>.
               </li>
               <li>
-                Every colour gets all six sizes (S–XXXL), all seven with XS using <code>{'"sizing": "APPAREL_XS"'}</code>, or just One Size with <code>{'"sizing": "ONE_SIZE"'}</code>. <code>stock</code> and <code>preorderAdvance</code> at the top level apply to every
+                Every colour gets all six sizes (S–XXXL), all seven with XS using <code>{'"sizing": "APPAREL_XS"'}</code>, or just One Size with <code>{'"sizing": "ONE_SIZE"'}</code>. <code>stock</code> and <code>noPreorder</code> (true = a sold-out size doesn&apos;t take preorders; they do by default) at the top level apply to every
                 variant (0 = preorder with everything paid on delivery; leave out for no preorder).
               </li>
               <li>
@@ -274,7 +273,7 @@ function ItemCard({ item, outcome }: { item: ImportPreviewItem; outcome?: Outcom
           <Row label="Variants" value={`${s.colors} ${s.colors === 1 ? "colour" : "colours"} × ${s.variants / s.colors} ${s.variants / s.colors === 1 ? "size" : "sizes"} = ${s.variants}`} />
           <Row label="SKUs" value={<span className="font-mono text-[12px]">{s.skuFirst} … {s.skuLast}</span>} />
           <Row label="Stock" value={`${s.stockTotal} in total`} />
-          <Row label="Preorder" value={preorderLabel(s.preorderAdvance)} />
+          <Row label="Preorder" value={preorderLabel(s.noPreorder)} />
           <Row label="Tags" value={s.tags.length ? s.tags.join(", ") : "none"} />
           <Row label="Status" value="Draft" />
         </dl>

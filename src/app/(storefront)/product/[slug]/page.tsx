@@ -60,6 +60,7 @@ export default async function ProductPage({ params }: Props) {
     price: variantPrices[v.id],
     preorderAdvanceAmount: v.preorderAdvanceAmount != null ? toNumber(v.preorderAdvanceAmount) : null,
     lowStockThreshold: v.lowStockThreshold,
+    noPreorder: v.noPreorder,
   }));
 
   return (
@@ -87,7 +88,7 @@ export default async function ProductPage({ params }: Props) {
             <span className={`px-2.5 py-1 font-label text-[13px] tracking-[1px] ${display.isPreorder || display.hasPreorderableVariant ? "bg-white text-ink" : "bg-panel-2 text-muted"}`}>
               PREORDER
             </span>
-            <span className={`px-2.5 py-1 font-label text-[13px] tracking-[1px] ${display.soldOut && !display.hasPreorderableVariant ? "bg-white text-ink" : "bg-panel-2 text-muted"}`}>
+            <span className={`px-2.5 py-1 font-label text-[13px] tracking-[1px] ${display.soldOut ? "bg-white text-ink" : "bg-panel-2 text-muted"}`}>
               SOLD OUT
             </span>
           </div>

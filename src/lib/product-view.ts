@@ -133,12 +133,13 @@ export function variantIsSoldOut(variant: Pick<Variant, "stockQty">): boolean {
 
 /**
  * Single source of truth for "can this specific out-of-stock size/color still be bought as a
- * preorder" — driven entirely by the admin-set per-variant advance (§ preorder philosophy), not
- * by the product-level Preorder tag. A tag-based pre-launch product's variants become eligible
- * the same way: they start at 0 stock, and the admin sets an advance amount for each of them.
+ * preorder". Every sold-out size is open to preorder automatically — the admin's per-size
+ * `noPreorder` switch is the only way to say "no", for a size that won't come back. It applies the
+ * same to a genuinely pre-launch product (every size starts at 0 stock) and to an ordinary
+ * product where one size just sold out. The checkout re-checks this on the server.
  */
-export function variantPreorderEligible(variant: Pick<Variant, "stockQty" | "preorderAdvanceAmount">): boolean {
-  return variant.stockQty <= 0 && variant.preorderAdvanceAmount != null;
+export function variantPreorderEligible(variant: Pick<Variant, "stockQty" | "noPreorder">): boolean {
+  return variant.stockQty <= 0 && !variant.noPreorder;
 }
 
 export function variantPrice(product: Pick<Product, "basePrice">, variant: Pick<Variant, "priceOverride">): number {

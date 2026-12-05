@@ -177,6 +177,7 @@ export default async function HomePage() {
                   price: v.priceOverride != null ? toNumber(v.priceOverride) : featuredDisplay.basePrice,
                   preorderAdvanceAmount: v.preorderAdvanceAmount != null ? toNumber(v.preorderAdvanceAmount) : null,
                   lowStockThreshold: v.lowStockThreshold,
+                  noPreorder: v.noPreorder,
                 }))}
                 accentColor={featuredAccent.color}
                 deliveryChargeInsideDhaka={

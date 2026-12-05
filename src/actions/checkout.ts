@@ -10,7 +10,7 @@ import { commissionFor } from "@/lib/coupon-cut";
 import { getShippingRates } from "@/lib/store-settings";
 import { resolveShippingCost } from "@/lib/shipping";
 import { getCustomerSession } from "@/lib/session";
-import { variantUnitPrice } from "@/lib/product-view";
+import { variantPreorderEligible, variantUnitPrice } from "@/lib/product-view";
 import { notifyOrderPlaced } from "@/lib/notifications";
 import { getSiteOrigin } from "@/lib/site-url";
 import { cancelUnpaidGatewayOrder, type GatewayMethod } from "@/lib/payments/settle";
@@ -105,10 +105,10 @@ export async function placeOrder(input: CheckoutInput): Promise<CheckoutResult> 
   for (const line of data.lines) {
     const variant = variants.find((v) => v.id === line.variantId)!;
     const product = variant.product;
-    // Server-authoritative: a variant is a preorder the moment it's out of stock AND the admin
-    // has configured an advance for it (§ preorder philosophy) — never trust anything the client
-    // claims about preorder status.
-    const isPreorder = variant.stockQty <= 0 && variant.preorderAdvanceAmount != null;
+    // Server-authoritative: a variant is a preorder the moment it's out of stock, unless the admin
+    // switched preorder off for that size (§ 9.6) — never trust anything the client claims about
+    // preorder status.
+    const isPreorder = variantPreorderEligible(variant);
 
     if (!isPreorder && variant.stockQty < line.qty) {
       return { ok: false, error: `Not enough stock for ${product.title} (${variant.size}/${variant.color}).` };

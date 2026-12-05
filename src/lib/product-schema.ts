@@ -26,6 +26,8 @@ export const variantSchema = z.object({
   lowStockThreshold: z.number().int().min(0).default(5),
   priceOverride: z.number().positive().nullable().optional(),
   preorderAdvanceAmount: z.number().min(0).nullable().optional(),
+  // Sold-out sizes are open to preorder automatically; this is the per-size "don't" switch.
+  noPreorder: z.boolean().default(false),
 });
 
 export const productSchema = z.object({

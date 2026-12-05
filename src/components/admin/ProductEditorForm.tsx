@@ -89,8 +89,10 @@ type VariantRow = {
   stockQty: number;
   lowStockThreshold: number;
   priceOverride: number | null;
-  /** Null = not preorder-eligible once sold out. Set (incl. 0) = it is — see the preorder philosophy note in schema.prisma. */
+  /** Legacy amount, no longer decides anything (kept as it was) — see the note in schema.prisma. */
   preorderAdvanceAmount: number | null;
+  /** True = this size takes no preorders once it sells out (it just says SOLD OUT). Default: it does. */
+  noPreorder: boolean;
 };
 
 /** The shape the server actually sends for an existing product's variants — no `groupId` (a
@@ -139,6 +141,7 @@ function backfillColorGroups(rows: IncomingVariantRow[], mode: SizingMode, seedB
             lowStockThreshold: 5,
             priceOverride: null,
             preorderAdvanceAmount: null,
+            noPreorder: false,
           },
       );
     }
@@ -285,6 +288,7 @@ export function ProductEditorForm({
         lowStockThreshold: 5,
         priceOverride: null,
         preorderAdvanceAmount: null,
+        noPreorder: false,
       })),
     ]);
   }
@@ -315,6 +319,7 @@ export function ProductEditorForm({
       lowStockThreshold: 5,
       priceOverride: f.priceOverride,
       preorderAdvanceAmount: null,
+      noPreorder: false,
     }));
     setVariants((rows) => [...rows, ...added]);
     setSizingMode("APPAREL_XS");
@@ -736,10 +741,10 @@ export function ProductEditorForm({
             Every color gets the full, permanent size set automatically — {sizingMode === "ONE_SIZE" ? "the single \"One Size\"" : `all ${sizesForMode(sizingMode).length} of ${sizesForMode(sizingMode).join(", ")}`} — there&apos;s no
             adding or removing individual sizes any more. Stock for an existing variant updates live with the +/−
             stepper (or edit the number directly) — it saves immediately, independent of the Save product button
-            below. <strong className="text-paper">Preorder ৳</strong> turns on preorder for this size once it sells out
-            (blank = just sold out, no preorder offered; any value, including 0, enables it). The amount itself
-            isn&apos;t shown or charged to the customer — they just see &quot;Preorder Now and Our Sales Agent Will
-            Reach Out&quot; and our sales agent follows up directly.
+            below. A size that sells out is <strong className="text-paper">open to preorder automatically</strong> — the
+            shop shows it as SOLD OUT · PREORDER and our sales agent follows up. Tick{" "}
+            <strong className="text-paper">No preorder</strong> for a size that won&apos;t come back and it will just say
+            SOLD OUT (customers can ask to be notified instead).
           </p>
 
           {variants.length === 0 && (
@@ -802,7 +807,7 @@ export function ProductEditorForm({
                 <table className="w-full text-[13px]">
                   <thead>
                     <tr className="text-left text-muted">
-                      {["SKU", "Size", "Stock", "Low@", "Price ৳", "Preorder ৳"].map((h) => (
+                      {["SKU", "Size", "Stock", "Low@", "Price ৳", "No preorder"].map((h) => (
                         <th key={h} className="font-label pb-1.5">
                           {h}
                         </th>
@@ -870,15 +875,12 @@ export function ProductEditorForm({
                           </td>
                           <td className="pr-1.5 py-1">
                             <input
-                              type="number"
-                              min={0}
-                              value={v.preorderAdvanceAmount ?? ""}
-                              placeholder="off"
-                              title="Enables preorder once this size sells out — blank disables it. Not shown or charged to the customer."
-                              onChange={(e) =>
-                                updateVariant(key, { preorderAdvanceAmount: e.target.value ? Number(e.target.value) : null })
-                              }
-                              className={`${cellClass} w-20 ${v.preorderAdvanceAmount != null ? "border-yellow" : ""}`}
+                              type="checkbox"
+                              checked={v.noPreorder}
+                              aria-label={`No preorder for ${v.size} ${v.color}`}
+                              title="Tick to stop this size taking preorders once it sells out — it will just say SOLD OUT (with Notify me)."
+                              onChange={(e) => updateVariant(key, { noPreorder: e.target.checked })}
+                              className="h-4 w-4 accent-[var(--color-ic-error)]"
                             />
                           </td>
                         </tr>

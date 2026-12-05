@@ -190,12 +190,17 @@ model Variant {
   stockQty          Int      @default(0)
   lowStockThreshold Int      @default(5)
 
-  // Admin-set per-unit advance (set per size/color at product insertion). Null = this variant
-  // isn't preorder-eligible — once it hits 0 stock it's just sold out, same as before this
-  // existed. Any set value (0 or more) makes it preorder-eligible the moment stockQty hits 0:
-  // 0 means "reserve now, everything due on delivery"; a positive amount is charged online at
-  // checkout, with the rest collected as COD. This is the single source of truth for whether an
-  // out-of-stock variant can still be bought — see product-view.ts's variantPreorderEligible().
+  // A size that is out of stock is open to preorder automatically (see product-view.ts's
+  // variantPreorderEligible(): stockQty <= 0 && !noPreorder) — the shop says it's sold out AND open
+  // to preorder, and a sales agent follows up. noPreorder is the admin's per-size "don't take
+  // orders for this one" switch (a discontinued or last-run size): it stays plain SOLD OUT, with
+  // "Notify me". The product editor's "No preorder" column sets it.
+  noPreorder Boolean @default(false)
+
+  // Legacy: before preorder became automatic, a number here switched preorder on for the size
+  // (null = off). It no longer decides anything and is never shown or charged (COD only — nothing
+  // is collected online); it is kept, and still copied onto order lines, so a future online-advance
+  // feature has a per-unit amount to start from. null is treated as 0.
   preorderAdvanceAmount Decimal? @db.Decimal(10, 2)
 
   orderItems      OrderItem[]

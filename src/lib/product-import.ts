@@ -47,8 +47,8 @@ export type ImportSummary = {
   skuLast: string;
   tags: string[];
   stockTotal: number;
-  /** The preorder advance every variant gets: a number, null (none), or "mixed". */
-  preorderAdvance: number | null | "mixed";
+  /** Whether sold-out sizes are open to preorder (the default), switched off for all of them, or "mixed" by colour. */
+  noPreorder: boolean | "mixed";
 };
 
 export type ImportItem = {
@@ -91,7 +91,9 @@ const colorSchema = z.strictObject({
     .optional(),
   /** One number for every size, or per size: { "S": 2, "M": 5 } (sizes left out keep the product's default). */
   stock: z.union([count, z.record(z.string(), count)]).optional(),
-  /** Overrides the product's preorder advance for this colour; null = no preorder for it. */
+  /** true = this colour takes no preorders once a size sells out (it just says SOLD OUT). Default: it does. */
+  noPreorder: z.boolean().optional(),
+  /** Accepted for old files, no longer needed: sold-out sizes are open to preorder automatically. */
   preorderAdvance: z.number().min(0).max(10_000_000).nullable().optional(),
   /** A different price for this colour. */
   price: money.optional(),
@@ -144,7 +146,9 @@ const importProductSchema = z.strictObject({
     .optional(),
   /** Starting stock for every size of every colour (default 0). */
   stock: count.optional(),
-  /** The preorder advance for every variant (0 = reserve free, everything on delivery); null/absent = no preorder. */
+  /** true = no size takes preorders once it sells out (it just says SOLD OUT). Default: they all do. */
+  noPreorder: z.boolean().optional(),
+  /** Accepted for old files, no longer needed: sold-out sizes are open to preorder automatically. */
   preorderAdvance: z.number().min(0).max(10_000_000).nullable().optional(),
   lowStockThreshold: count.optional(),
   colors: z.array(colorSchema).min(1).max(30),
@@ -340,7 +344,7 @@ function convertOne(raw: unknown, index: number, ctx: ImportContext): Draft {
 
   const codes = new Map<string, string>();
   const variants: ProductFormInput["variants"] = [];
-  const advances = new Set<number | null>();
+  const preorderOffs = new Set<boolean>();
   let stockTotal = 0;
 
   for (const c of p.colors) {
@@ -362,12 +366,12 @@ function convertOne(raw: unknown, index: number, ctx: ImportContext): Draft {
         else perSize[size] = qty;
       }
     }
-    const advance = c.preorderAdvance !== undefined ? c.preorderAdvance : (p.preorderAdvance ?? null);
+    const noPreorder = c.noPreorder ?? p.noPreorder ?? false;
 
     for (const size of sizes) {
       const stockQty = typeof c.stock === "number" ? c.stock : (perSize[size] ?? fallbackStock);
       stockTotal += stockQty;
-      advances.add(advance);
+      preorderOffs.add(noPreorder);
       const sku = cleanSku(pattern.replace(/\{color\}/gi, code).replace(/\{size\}/gi, SIZE_TOKEN[size] ?? size));
       draft.skus.push(sku);
       variants.push({
@@ -378,7 +382,8 @@ function convertOne(raw: unknown, index: number, ctx: ImportContext): Draft {
         stockQty,
         lowStockThreshold: p.lowStockThreshold ?? 5,
         priceOverride: c.price ?? null,
-        preorderAdvanceAmount: advance,
+        preorderAdvanceAmount: c.preorderAdvance !== undefined ? c.preorderAdvance : (p.preorderAdvance ?? null),
+        noPreorder,
       });
     }
   }
@@ -394,8 +399,8 @@ function convertOne(raw: unknown, index: number, ctx: ImportContext): Draft {
     seen.add(sku);
   }
 
-  if (stockTotal === 0 && advances.size === 1 && advances.has(null)) {
-    warnings.push("Every size starts at stock 0 and no preorder advance is set, so it will show as sold out until you add stock.");
+  if (stockTotal === 0 && preorderOffs.size === 1 && preorderOffs.has(true)) {
+    warnings.push("Every size starts at stock 0 and preorder is switched off, so it will show as sold out until you add stock.");
   }
 
   if (errors.length || !category) return draft;
@@ -448,7 +453,7 @@ function convertOne(raw: unknown, index: number, ctx: ImportContext): Draft {
     skuLast: draft.skus[draft.skus.length - 1],
     tags: p.tags ?? [],
     stockTotal,
-    preorderAdvance: advances.size === 1 ? [...advances][0] : "mixed",
+    noPreorder: preorderOffs.size === 1 ? [...preorderOffs][0] : "mixed",
   };
   return draft;
 }

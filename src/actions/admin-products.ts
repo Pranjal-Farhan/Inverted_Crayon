@@ -263,6 +263,7 @@ export async function saveProduct(input: ProductFormInput): Promise<ProductSaveR
         // would get silently overwritten by that stale value. Stock changes go through the editor's
         // VariantStockStepper (setVariantStock) instead; new variants still get their initial count below.
         if (!sameMoney(e.preorderAdvanceAmount, v.preorderAdvanceAmount)) data.preorderAdvanceAmount = v.preorderAdvanceAmount ?? null;
+        if (e.noPreorder !== v.noPreorder) data.noPreorder = v.noPreorder;
         if (Object.keys(data).length === 0) continue;
         const key = JSON.stringify(data);
         const group = patches.get(key);
@@ -302,6 +303,7 @@ export async function saveProduct(input: ProductFormInput): Promise<ProductSaveR
             lowStockThreshold: v.lowStockThreshold,
             priceOverride: v.priceOverride ?? null,
             preorderAdvanceAmount: v.preorderAdvanceAmount ?? null,
+            noPreorder: v.noPreorder,
           })),
           select: { id: true, sku: true, size: true, color: true, stockQty: true },
         });
