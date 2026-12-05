@@ -10,7 +10,7 @@ import { EndOfProducts } from "@/components/brand/EndOfProducts";
 import { applyPLPFilters } from "@/lib/plp-filter";
 import { parsePLPParams } from "@/lib/parse-plp-params";
 import { listParam, toggleListParam, toggleParam, setParam } from "@/lib/plp-url";
-import { APPAREL_SIZES, ONE_SIZE } from "@/lib/sizes";
+import { APPAREL_SIZES_XS, ONE_SIZE } from "@/lib/sizes";
 import type { PLPCatalogItem, PLPParams, PLPSort, PLPTag } from "@/lib/plp";
 
 const PRICE_BANDS: { value: NonNullable<PLPParams["priceBand"]>; label: string }[] = [
@@ -19,7 +19,7 @@ const PRICE_BANDS: { value: NonNullable<PLPParams["priceBand"]>; label: string }
   { value: "3kplus", label: "৳3k+" },
 ];
 
-const SIZE_ORDER = [...APPAREL_SIZES, ONE_SIZE];
+const SIZE_ORDER = [...APPAREL_SIZES_XS, ONE_SIZE];
 
 /**
  * Client-only filter/sort/pagination engine for the now-static PLP pages (/men/[category],

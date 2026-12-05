@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { APPAREL_SIZES, ONE_SIZE } from "@/lib/sizes";
+import { APPAREL_SIZES, APPAREL_SIZES_XS, ONE_SIZE } from "@/lib/sizes";
 import { MAX_SIZE_GUIDE_COLUMNS } from "@/lib/size-guide";
 
 // The product form's data shape and its validation rules, in one place that is NOT a "use server"
@@ -7,7 +7,7 @@ import { MAX_SIZE_GUIDE_COLUMNS } from "@/lib/size-guide";
 // every save against productSchema; the JSON importer (src/lib/product-import.ts) checks what it
 // builds against the very same schema before anything is written.
 
-export const VALID_SIZES = [...APPAREL_SIZES, ONE_SIZE] as [string, ...string[]];
+export const VALID_SIZES = [...APPAREL_SIZES_XS, ONE_SIZE] as [string, ...string[]];
 
 export const variantSchema = z.object({
   id: z.string().optional(),
@@ -19,7 +19,7 @@ export const variantSchema = z.object({
   // The admin editor only ever generates a full color block from APPAREL_SIZES or [ONE_SIZE]
   // (ProductEditorForm.tsx's addColor()/backfillColorGroups()) — this is defense in depth, not
   // the primary guard, against any payload that didn't come from that UI.
-  size: z.enum(VALID_SIZES, { message: "Size must be one of S, M, L, XL, XXL, XXXL, or One Size." }),
+  size: z.enum(VALID_SIZES, { message: "Size must be one of XS, S, M, L, XL, XXL, XXXL, or One Size." }),
   color: z.string().trim().min(1, "Color is required."),
   colorHex: z.string().optional(),
   stockQty: z.number().int().min(0),
@@ -99,7 +99,8 @@ export const productSchema = z.object({
   }
   for (const [colorKey, sizes] of byColor) {
     const isOneSize = sizes.includes(ONE_SIZE);
-    const expected: readonly string[] = isOneSize ? [ONE_SIZE] : APPAREL_SIZES;
+    const hasXs = sizes.includes("XS");
+    const expected: readonly string[] = isOneSize ? [ONE_SIZE] : hasXs ? APPAREL_SIZES_XS : APPAREL_SIZES;
     const sizeSet = new Set(sizes);
     const matches = sizes.length === expected.length && sizeSet.size === expected.length && expected.every((s) => sizeSet.has(s));
     if (!matches) {
@@ -107,7 +108,7 @@ export const productSchema = z.object({
         code: z.ZodIssueCode.custom,
         message: isOneSize
           ? `Color "${colorKey}" must have exactly one "One Size" variant.`
-          : `Color "${colorKey}" must have all 6 sizes (S, M, L, XL, XXL, XXXL).`,
+          : `Color "${colorKey}" must have all ${expected.length} sizes (${expected.join(", ")}).`,
       });
     }
   }

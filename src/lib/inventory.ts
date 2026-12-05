@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { toNumber } from "@/lib/money";
 import { variantUnitPrice } from "@/lib/product-view";
-import { APPAREL_SIZES, ONE_SIZE } from "@/lib/sizes";
+import { APPAREL_SIZES_XS, ONE_SIZE } from "@/lib/sizes";
 
 /**
  * The Inventory screen's data: every product with every size/colour and its count, plus what the
@@ -38,7 +38,7 @@ export type InventoryProduct = {
   search: string;
 };
 
-const SIZE_ORDER: string[] = [...APPAREL_SIZES, ONE_SIZE, "XS"];
+const SIZE_ORDER: string[] = [...APPAREL_SIZES_XS, ONE_SIZE];
 const sizeRank = (s: string) => {
   const i = SIZE_ORDER.indexOf(s);
   if (i >= 0) return i;

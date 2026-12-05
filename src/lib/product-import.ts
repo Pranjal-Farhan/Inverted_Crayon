@@ -132,8 +132,8 @@ const importProductSchema = z.strictObject({
   /** Admins only. */
   purchaseCost: z.number().min(0).max(10_000_000).nullable().optional(),
   sizeGuide: sizeGuideSchema.nullable().optional(),
-  /** APPAREL (default: S, M, L, XL, XXL, XXXL for every colour) or ONE_SIZE. */
-  sizing: z.preprocess(norm, z.enum(["APPAREL", "ONE_SIZE"])).optional(),
+  /** APPAREL (default: S, M, L, XL, XXL, XXXL for every colour), APPAREL_XS (the same with XS in front) or ONE_SIZE. */
+  sizing: z.preprocess(norm, z.enum(["APPAREL", "APPAREL_XS", "ONE_SIZE"])).optional(),
   /** e.g. "SCRIB-{COLOR}-{SIZE}". Default: first six letters of the title + "-{COLOR}-{SIZE}". */
   skuPattern: z
     .string()
@@ -219,7 +219,7 @@ function paragraphText(v: string | string[] | undefined): string {
   return Array.isArray(v) ? v.map(cleanText).filter(Boolean).join("\n\n") : cleanText(v);
 }
 
-const SIZE_TOKEN: Record<string, string> = { S: "S", M: "M", L: "L", XL: "XL", XXL: "XXL", XXXL: "XXXL", [ONE_SIZE]: "OS" };
+const SIZE_TOKEN: Record<string, string> = { XS: "XS", S: "S", M: "M", L: "L", XL: "XL", XXL: "XXL", XXXL: "XXXL", [ONE_SIZE]: "OS" };
 
 /** The same cleaning the server applies to every SKU (ensureUniqueSkus): A-Z, 0-9 and dashes, 40 characters. */
 const cleanSku = (s: string) => s.replace(/[^a-zA-Z0-9-]/g, "").toUpperCase().slice(0, 40);

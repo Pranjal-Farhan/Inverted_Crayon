@@ -713,7 +713,7 @@ export function ProductEditorForm({
 
         <Panel title="Variants — colors" className="mt-4.5">
           <p className="mb-2 text-[12px] text-muted-2">
-            Every color gets the full, permanent size set automatically — {sizingMode === "ONE_SIZE" ? "the single \"One Size\"" : "all 6 of S, M, L, XL, XXL, XXXL"} — there&apos;s no
+            Every color gets the full, permanent size set automatically — {sizingMode === "ONE_SIZE" ? "the single \"One Size\"" : `all ${sizesForMode(sizingMode).length} of ${sizesForMode(sizingMode).join(", ")}`} — there&apos;s no
             adding or removing individual sizes any more. Stock for an existing variant updates live with the +/−
             stepper (or edit the number directly) — it saves immediately, independent of the Save product button
             below. <strong className="text-paper">Preorder ৳</strong> turns on preorder for this size once it sells out
@@ -730,6 +730,7 @@ export function ProductEditorForm({
                 className={inputClass}
               >
                 <option value="APPAREL">Apparel — S, M, L, XL, XXL, XXXL</option>
+                <option value="APPAREL_XS">Apparel with XS — XS, S, M, L, XL, XXL, XXXL</option>
                 <option value="ONE_SIZE">One Size — bags, beanies, snapbacks, etc.</option>
               </select>
               <p className="mt-1 text-[12px] text-muted-2">Locked in once the first color is added.</p>

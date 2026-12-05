@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { formatTaka } from "@/lib/money";
 import { subscribeBackInStock } from "@/actions/back-in-stock";
 import { Crown } from "@/components/brand/Crown";
-import { APPAREL_SIZES, ONE_SIZE } from "@/lib/sizes";
+import { APPAREL_SIZES, APPAREL_SIZES_XS, ONE_SIZE } from "@/lib/sizes";
 
 const SPLAT_COLORS = ["#ff2d84", "#c3f53a", "#26a7e6", "#ffd23b"];
 type Splat = { id: number; x: number; y: number; size: number; color: string };
@@ -98,7 +98,12 @@ export function AddToCartForm({
   // anything actually out of stock (or, for legacy data saved before a size existed, simply
   // missing — `v` comes back undefined and the button disables the same way).
   const sizes = useMemo(
-    () => (variants.some((v) => v.size === ONE_SIZE) ? [ONE_SIZE] : APPAREL_SIZES),
+    () =>
+      variants.some((v) => v.size === ONE_SIZE)
+        ? [ONE_SIZE]
+        : variants.some((v) => v.size === "XS")
+          ? APPAREL_SIZES_XS
+          : APPAREL_SIZES,
     [variants],
   );
 
@@ -161,7 +166,7 @@ export function AddToCartForm({
 
       <p className="optlab mb-2 font-label text-sm tracking-[1.6px] text-muted">SIZE</p>
       {/* Six equal columns, so the whole row of sizes (and its written statuses) fits a phone's width. */}
-      <div className={`mb-5.5 ${oneSize ? "flex" : "grid max-w-[440px] grid-cols-6 gap-1.5"}`}>
+      <div className={`mb-5.5 ${oneSize ? "flex" : sizes.length > 6 ? "grid max-w-[440px] grid-cols-4 gap-1.5 min-[480px]:grid-cols-7" : "grid max-w-[440px] grid-cols-6 gap-1.5"}`}>
         {sizes.map((s) => {
           const v = variants.find((x) => x.size === s && x.color === color);
           const vEligible = Boolean(v) && variantPreorderEligible(v!);
