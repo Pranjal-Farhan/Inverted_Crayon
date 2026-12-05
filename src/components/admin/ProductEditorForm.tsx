@@ -299,6 +299,26 @@ export function ProductEditorForm({
   function updateColorHex(groupId: string, hex: string) {
     setVariants((rows) => rows.map((r) => (r.groupId === groupId ? { ...r, colorHex: hex } : r)));
   }
+  /** For a product that already exists with the six apparel sizes: adds an XS row (0 stock) to every
+   * color and switches the product to the seven-size scale. Nothing is saved until Save product. */
+  function addXsSize() {
+    const firstOfGroup = new Map<string, VariantRow>();
+    for (const r of variants) if (!firstOfGroup.has(r.groupId)) firstOfGroup.set(r.groupId, r);
+    const added: VariantRow[] = [...firstOfGroup.values()].map((f) => ({
+      sku: "",
+      skuSeed: nextSkuSeed(),
+      groupId: f.groupId,
+      size: "XS",
+      color: f.color,
+      colorHex: f.colorHex,
+      stockQty: 0,
+      lowStockThreshold: 5,
+      priceOverride: f.priceOverride,
+      preorderAdvanceAmount: null,
+    }));
+    setVariants((rows) => [...rows, ...added]);
+    setSizingMode("APPAREL_XS");
+  }
   function removeColor(groupId: string) {
     setVariants((rows) => rows.filter((r) => r.groupId !== groupId));
   }
@@ -735,6 +755,17 @@ export function ProductEditorForm({
               </select>
               <p className="mt-1 text-[12px] text-muted-2">Locked in once the first color is added.</p>
             </Field>
+          )}
+
+          {variants.length > 0 && sizingMode === "APPAREL" && (
+            <div className="mb-3 flex flex-wrap items-center gap-3 border border-dashed border-line-2 px-3 py-2.5">
+              <button type="button" onClick={addXsSize} className="border border-line-2 px-3 py-1.5 text-[13px] hover:border-lime">
+                + Add XS size
+              </button>
+              <span className="text-[12px] text-muted-2">
+                Adds an XS row (0 stock) to every color below. Set its stock, then press Save product.
+              </span>
+            </div>
           )}
 
           {colorGroups.map(({ groupId, color, rows }) => (
