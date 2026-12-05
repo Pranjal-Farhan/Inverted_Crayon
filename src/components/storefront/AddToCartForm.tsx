@@ -28,7 +28,7 @@ function variantPreorderEligible(v: VariantOption): boolean {
   return v.stockQty <= 0 && v.preorderAdvanceAmount != null;
 }
 
-/** Same rule as the admin's "Low stock" count: some left, but no more than the size's own low number. */
+/** Same rule as the low-stock count on the admin Products list: some left, but no more than the size's own low number. */
 function variantLowStock(v: VariantOption): boolean {
   return v.stockQty > 0 && v.stockQty <= v.lowStockThreshold;
 }
