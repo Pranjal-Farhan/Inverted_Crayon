@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { APPAREL_SIZES_XS, ONE_SIZE, orderSizes } from "@/lib/sizes";
-import { MAX_SIZE_GUIDE_COLUMNS } from "@/lib/size-guide";
+import { MAX_SIZE_GUIDE_COLUMNS, MAX_SIZE_GUIDE_IMAGES } from "@/lib/size-guide";
 
 // The product form's data shape and its validation rules, in one place that is NOT a "use server"
 // file (those can only export async functions). saveProduct (src/actions/admin-products.ts) checks
@@ -8,6 +8,33 @@ import { MAX_SIZE_GUIDE_COLUMNS } from "@/lib/size-guide";
 // builds against the very same schema before anything is written.
 
 export const VALID_SIZES = [...APPAREL_SIZES_XS, ONE_SIZE] as [string, ...string[]];
+
+/** One size guide, as saved on a product or a reusable template: a measurements table, pictures of a
+ * size chart, or both (never neither). Shared by saveProduct and the template actions so the two
+ * can't drift apart. Picture URLs must be http(s) — they come from the upload route (ImgBB). */
+export const sizeGuideSchema = z
+  .object({
+    columns: z.array(z.string().trim().min(1)).max(MAX_SIZE_GUIDE_COLUMNS),
+    rows: z.array(z.object({ size: z.string().trim().min(1), values: z.array(z.string()) })),
+    images: z
+      .array(
+        z.object({
+          url: z.string().trim().max(1000).regex(/^https?:\/\//i, "A size guide picture needs a web address."),
+          width: z.number().int().min(1).max(30000),
+          height: z.number().int().min(1).max(30000),
+        }),
+      )
+      .max(MAX_SIZE_GUIDE_IMAGES, `A size guide can have at most ${MAX_SIZE_GUIDE_IMAGES} pictures.`)
+      .default([]),
+  })
+  .superRefine((g, ctx) => {
+    if (g.rows.length > 0 && g.columns.length === 0) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["columns"], message: "Add at least one measurement column." });
+    }
+    if (g.rows.length === 0 && g.images.length === 0) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Add at least one size row or one picture to the size guide." });
+    }
+  });
 
 export const variantSchema = z.object({
   id: z.string().optional(),
@@ -71,13 +98,7 @@ export const productSchema = z.object({
   // actually a product-locked coupon is ignored when saving — global coupons need no attaching.
   couponIds: z.array(z.string()).default([]),
   variants: z.array(variantSchema).min(1),
-  sizeGuide: z
-    .object({
-      columns: z.array(z.string().trim().min(1)).min(1).max(MAX_SIZE_GUIDE_COLUMNS),
-      rows: z.array(z.object({ size: z.string().trim().min(1), values: z.array(z.string()) })).min(1),
-    })
-    .nullable()
-    .default(null),
+  sizeGuide: sizeGuideSchema.nullable().default(null),
 }).superRefine((data, ctx) => {
   if (data.discountType && data.discountValue == null) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["discountValue"], message: "Enter a discount amount or percent." });

@@ -6,11 +6,12 @@ import { useSearchParams } from "next/navigation";
 import { getSizeGuideForProduct } from "@/actions/size-guide-lookup";
 import type { SizeGuideData } from "@/lib/size-guide";
 import { SizeGuideReadTable } from "@/components/storefront/SizeGuideReadTable";
+import { SizeGuidePictures } from "@/components/storefront/SizeGuidePictures";
 
 /** What the lookup for one slug came back with. `slug` ties a result to the product it was fetched
  * for, so a stale result is never shown after the ?product= param changes. */
 type Lookup =
-  | { slug: string; status: "ready"; title: string; table: SizeGuideData }
+  | { slug: string; status: "ready"; title: string; guide: SizeGuideData }
   | { slug: string; status: "empty"; title: string } // product exists, admins entered no size guide
   | { slug: string; status: "missing" } // no product with that slug
   | { slug: string; status: "error" };
@@ -32,7 +33,7 @@ function NoticeLink({ href, children }: { href: string; children: React.ReactNod
 /**
  * Reads the ?product= query param client-side (useSearchParams, which is why this needs the
  * Suspense boundary in size-guide/page.tsx) and fetches that product's own size guide via a server
- * action. A product's guide is only ever what its admins entered: when there isn't one (or there's
+ * action. A product's guide is only ever what its admins entered — a table, pictures, or both: when there isn't one (or there's
  * no ?product= at all) this says so plainly instead of showing a stand-in chart.
  */
 export function SizeGuideClient() {
@@ -46,8 +47,8 @@ export function SizeGuideClient() {
       .then((res): Lookup =>
         !res
           ? { slug, status: "missing" }
-          : res.table
-            ? { slug, status: "ready", title: res.title, table: res.table }
+          : res.guide
+            ? { slug, status: "ready", title: res.title, guide: res.guide }
             : { slug, status: "empty", title: res.title },
       )
       .catch((): Lookup => ({ slug, status: "error" }))
@@ -80,9 +81,11 @@ export function SizeGuideClient() {
       return (
         <>
           <Notice>
-            Measurements in inches for <span className="text-paper">{current.title}</span>.
+            {current.guide.rows.length > 0 ? "Measurements in inches for " : "Size guide for "}
+            <span className="text-paper">{current.title}</span>.
           </Notice>
-          <SizeGuideReadTable table={current.table} />
+          {current.guide.images.length > 0 && <SizeGuidePictures images={current.guide.images} title={current.title} />}
+          {current.guide.rows.length > 0 && <SizeGuideReadTable table={current.guide} />}
         </>
       );
     case "empty":

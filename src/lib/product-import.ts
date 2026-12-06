@@ -441,7 +441,7 @@ function convertOne(raw: unknown, index: number, ctx: ImportContext): Draft {
     tagBestseller: Boolean(p.tags?.includes("BESTSELLER")),
     couponIds: [],
     variants,
-    sizeGuide: p.sizeGuide ?? null,
+    sizeGuide: p.sizeGuide ? { ...p.sizeGuide, images: [] } : null,
   };
   const checked = productSchema.safeParse(input);
   if (!checked.success) {

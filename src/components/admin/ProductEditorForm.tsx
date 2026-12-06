@@ -17,13 +17,14 @@ import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { DESCRIPTION_SECTIONS, SectionHeading, type DescriptionSectionKey } from "@/components/brand/DescriptionMarks";
 import { VariantStockStepper } from "@/components/admin/VariantStockStepper";
 import { SizeGuideTable } from "@/components/admin/SizeGuideTable";
+import { SizeGuideImages } from "@/components/admin/SizeGuideImages";
 import { ManufacturerLinksPanel } from "@/components/admin/ManufacturerLinksPanel";
 import { CopyImageLink } from "@/components/admin/CopyImageLink";
 import type { ManufacturerLinkRow } from "@/actions/admin-manufacturer-links";
-import { DEFAULT_SIZE_GUIDE_COLUMNS, type SizeGuideRow, type SizeGuideTemplateOption } from "@/lib/size-guide";
+import { DEFAULT_SIZE_GUIDE_COLUMNS, type SizeGuideImage, type SizeGuideRow, type SizeGuideTemplateOption } from "@/lib/size-guide";
 import { slugify } from "@/lib/slugify";
 import { describeStage, uploadProductPhotos, type UploadStage } from "@/lib/client-upload";
-import { APPAREL_SIZES, APPAREL_SIZES_XS, ONE_SIZE, orderSizes, type SizingMode } from "@/lib/sizes";
+import { APPAREL_SIZES, APPAREL_SIZES_XS, ONE_SIZE, orderSizes } from "@/lib/sizes";
 import { formatTaka } from "@/lib/money";
 import { COUPON_STATUS_LABEL } from "@/lib/coupon-format";
 import type { CouponOption } from "@/lib/coupon-options";
@@ -245,15 +246,11 @@ export function ProductEditorForm({
   const [tagLimited, setTagLimited] = useState(initial?.tagLimited ?? false);
   const [tagBestseller, setTagBestseller] = useState(initial?.tagBestseller ?? false);
   const [couponIds, setCouponIds] = useState<string[]>(initial?.couponIds ?? []);
-  // One-size or apparel is read straight off a saved product's own data (any "One Size" variant
-  // means one-size); a brand-new product has no variants yet to read, so the admin picks explicitly.
-  // The picker only matters before the first color exists — see its render guard below.
-  const [sizingMode, setSizingMode] = useState<SizingMode>(() =>
-    initial?.variants.some((v) => v.size === ONE_SIZE) ? "ONE_SIZE" : "APPAREL",
-  );
   // The sizes this product comes in, in the standard order — the same for every color. A saved
-  // product's are whatever its variants carry; a new apparel product starts with S–XXXL and the
-  // admin switches sizes on and off (XS is off to begin with).
+  // product's are whatever its variants carry; a new product starts with S–XXXL and the admin
+  // switches sizes on and off (XS is off to begin with). "One Size" is the other choice: it is the
+  // product's only size (bags, hats, beanies…), so choosing it — or going back to the regular sizes —
+  // replaces every size row.
   const [sizeSet, setSizeSet] = useState<string[]>(() =>
     initial?.variants.length ? orderSizes(initial.variants.map((v) => v.size)) : [...APPAREL_SIZES],
   );
@@ -261,6 +258,8 @@ export function ProductEditorForm({
     initial?.variants.length ? backfillColorGroups(initial.variants, sizeSet, skuSeedBase) : [],
   );
   const [removingSize, setRemovingSize] = useState<string | null>(null);
+  const [switchingTo, setSwitchingTo] = useState<string | null>(null);
+  const oneSize = sizeSet.length === 1 && sizeSet[0] === ONE_SIZE;
   const colorCounter = useRef(0);
 
   /** A row's stable identity for React keys and updates — `id` once saved, else the `skuSeed`
@@ -308,24 +307,32 @@ export function ProductEditorForm({
   function updateColorHex(groupId: string, hex: string) {
     setVariants((rows) => rows.map((r) => (r.groupId === groupId ? { ...r, colorHex: hex } : r)));
   }
+  /** An empty (0 stock) row for `size`, copying the color's name, swatch and price from `from`. */
+  function newRowFor(from: VariantRow, size: string): VariantRow {
+    return {
+      sku: "",
+      skuSeed: nextSkuSeed(),
+      groupId: from.groupId,
+      size,
+      color: from.color,
+      colorHex: from.colorHex,
+      stockQty: 0,
+      lowStockThreshold: 5,
+      priceOverride: from.priceOverride,
+      preorderAdvanceAmount: null,
+      noPreorder: false,
+    };
+  }
+  /** One row per color (the first of each color block) — what a new size is copied from. */
+  function colorStarts(): VariantRow[] {
+    const firstOfGroup = new Map<string, VariantRow>();
+    for (const r of variants) if (!firstOfGroup.has(r.groupId)) firstOfGroup.set(r.groupId, r);
+    return [...firstOfGroup.values()];
+  }
   /** Puts a size on the product: an empty (0 stock) row for it in every color. Nothing is saved
    * until Save product. */
   function addSize(size: string) {
-    const firstOfGroup = new Map<string, VariantRow>();
-    for (const r of variants) if (!firstOfGroup.has(r.groupId)) firstOfGroup.set(r.groupId, r);
-    const added: VariantRow[] = [...firstOfGroup.values()].map((f) => ({
-      sku: "",
-      skuSeed: nextSkuSeed(),
-      groupId: f.groupId,
-      size,
-      color: f.color,
-      colorHex: f.colorHex,
-      stockQty: 0,
-      lowStockThreshold: 5,
-      priceOverride: f.priceOverride,
-      preorderAdvanceAmount: null,
-      noPreorder: false,
-    }));
+    const added = colorStarts().map((f) => newRowFor(f, size));
     setVariants((rows) => [...rows, ...added]);
     setSizeSet((sizes) => orderSizes([...sizes, size]));
   }
@@ -335,7 +342,23 @@ export function ProductEditorForm({
     setSizeSet((sizes) => sizes.filter((x) => x !== size));
     setRemovingSize(null);
   }
+  /** Between "One Size" and the regular sizes: every size row is replaced — One Size gets a single
+   * row per color; going back gets S–XXXL (plus the size that was clicked, if it's XS). */
+  function switchTo(target: string) {
+    const targetSizes = target === ONE_SIZE ? [ONE_SIZE] : orderSizes([...APPAREL_SIZES, target]);
+    setVariants(colorStarts().flatMap((f) => targetSizes.map((size) => newRowFor(f, size))));
+    setSizeSet(targetSizes);
+    setSwitchingTo(null);
+  }
   function toggleSize(size: string) {
+    if (size === ONE_SIZE || oneSize) {
+      if (size === ONE_SIZE && oneSize) return; // already the product's size
+      // Crossing between One Size and the regular sizes replaces every row — ask first if any was
+      // saved or has stock typed in.
+      if (variants.some((r) => r.id || r.stockQty > 0)) setSwitchingTo(size);
+      else switchTo(size);
+      return;
+    }
     if (!sizeSet.includes(size)) return addSize(size);
     if (sizeSet.length <= 1) return; // a product always comes in at least one size
     // A size that was saved, or has stock typed in, is removed only after the admin confirms.
@@ -366,7 +389,8 @@ export function ProductEditorForm({
     });
   }, [variants]);
 
-  const [sgColumns, setSgColumns] = useState<string[]>(initial?.sizeGuide?.columns ?? DEFAULT_SIZE_GUIDE_COLUMNS);
+  const [sgColumns, setSgColumns] = useState<string[]>(initial?.sizeGuide?.columns.length ? initial.sizeGuide.columns : DEFAULT_SIZE_GUIDE_COLUMNS);
+  const [sgImages, setSgImages] = useState<SizeGuideImage[]>(initial?.sizeGuide?.images ?? []);
   const [sgRows, setSgRows] = useState<SizeGuideRow[]>(initial?.sizeGuide?.rows ?? []);
 
   function updateColumnLabel(i: number, label: string) {
@@ -405,6 +429,7 @@ export function ProductEditorForm({
     if (!template) return;
     setSgColumns([...template.data.columns]);
     setSgRows(template.data.rows.map((r) => ({ size: r.size, values: [...r.values] })));
+    setSgImages(template.data.images.map((img) => ({ ...img })));
   }
 
   const subcategories = categories.filter((c) => c.gender === branch);
@@ -559,7 +584,7 @@ export function ProductEditorForm({
           tagBestseller,
           couponIds,
           variants: variantsPayload,
-          sizeGuide: sgRows.length > 0 ? { columns: sgColumns, rows: sgRows } : null,
+          sizeGuide: sgRows.length > 0 || sgImages.length > 0 ? { columns: sgColumns, rows: sgRows, images: sgImages } : null,
         });
         if (!res.ok) {
           setError(res.error);
@@ -756,7 +781,7 @@ export function ProductEditorForm({
 
         <Panel title="Variants — colors" className="mt-4.5">
           <p className="mb-2 text-[12px] text-muted-2">
-            Every color comes in the same sizes — {sizingMode === "ONE_SIZE" ? "the single \"One Size\"" : "pick which ones below"}.
+            Every color comes in the same sizes — {oneSize ? "the single \"One Size\"" : "pick which ones below"}.
             Stock for an existing variant updates live with the +/−
             stepper (or edit the number directly) — it saves immediately, independent of the Save product button
             below. A size that sells out is <strong className="text-paper">open to preorder automatically</strong> — the
@@ -765,54 +790,57 @@ export function ProductEditorForm({
             SOLD OUT (customers can ask to be notified instead).
           </p>
 
-          {variants.length === 0 && (
-            <Field label="Sizing" className="mb-3">
-              <select
-                value={sizingMode}
-                onChange={(e) => {
-                  const mode = e.target.value as SizingMode;
-                  setSizingMode(mode);
-                  setSizeSet(mode === "ONE_SIZE" ? [ONE_SIZE] : [...APPAREL_SIZES]);
-                }}
-                className={inputClass}
+          <div className="mb-3">
+            <p className="mb-1.5 font-label text-[13px] tracking-[1px] text-muted">SIZES THIS PRODUCT COMES IN</p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {APPAREL_SIZES_XS.map((size) => {
+                const on = sizeSet.includes(size);
+                const onlyOne = on && sizeSet.length <= 1;
+                return (
+                  <button
+                    key={size}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={onlyOne}
+                    onClick={() => toggleSize(size)}
+                    title={
+                      onlyOne
+                        ? "A product comes in at least one size"
+                        : oneSize
+                          ? `Switch from One Size to ${size} and the other regular sizes`
+                          : on
+                            ? `Remove ${size} from every color`
+                            : `Add ${size} to every color`
+                    }
+                    className={`h-9 min-w-12 border-2 px-2 font-label text-[15px] ${
+                      on ? "border-lime bg-lime/15 text-paper" : "border-dashed border-line-2 text-muted-2 hover:border-lime hover:text-paper"
+                    } ${onlyOne ? "cursor-not-allowed" : ""}`}
+                  >
+                    {size}
+                  </button>
+                );
+              })}
+              <span className="px-1 text-[12px] text-muted-2">or</span>
+              <button
+                type="button"
+                aria-pressed={oneSize}
+                disabled={oneSize}
+                onClick={() => toggleSize(ONE_SIZE)}
+                title={oneSize ? "A product comes in at least one size" : "One Size — for bags, hats, beanies and the like. Replaces the regular sizes."}
+                className={`h-9 min-w-24 border-2 px-3 font-label text-[15px] ${
+                  oneSize ? "border-lime bg-lime/15 text-paper cursor-not-allowed" : "border-dashed border-line-2 text-muted-2 hover:border-lime hover:text-paper"
+                }`}
               >
-                <option value="APPAREL">Apparel — choose which sizes below</option>
-                <option value="ONE_SIZE">One Size — bags, beanies, snapbacks, etc.</option>
-              </select>
-              <p className="mt-1 text-[12px] text-muted-2">Locked in once the first color is added.</p>
-            </Field>
-          )}
-
-          {sizingMode === "APPAREL" && (
-            <div className="mb-3">
-              <p className="mb-1.5 font-label text-[13px] tracking-[1px] text-muted">SIZES THIS PRODUCT COMES IN</p>
-              <div className="flex flex-wrap gap-1.5">
-                {APPAREL_SIZES_XS.map((size) => {
-                  const on = sizeSet.includes(size);
-                  const onlyOne = on && sizeSet.length <= 1;
-                  return (
-                    <button
-                      key={size}
-                      type="button"
-                      aria-pressed={on}
-                      disabled={onlyOne}
-                      onClick={() => toggleSize(size)}
-                      title={onlyOne ? "A product comes in at least one size" : on ? `Remove ${size} from every color` : `Add ${size} to every color`}
-                      className={`h-9 min-w-12 border-2 px-2 font-label text-[15px] ${
-                        on ? "border-lime bg-lime/15 text-paper" : "border-dashed border-line-2 text-muted-2 hover:border-lime hover:text-paper"
-                      } ${onlyOne ? "cursor-not-allowed" : ""}`}
-                    >
-                      {size}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="mt-1.5 text-[12px] text-muted-2">
-                Click a size to add it to, or take it off, every color. The shop only shows the sizes that are on. Nothing is
-                saved or deleted until you press Save product; past orders keep their record.
-              </p>
+                One Size
+              </button>
             </div>
-          )}
+            <p className="mt-1.5 text-[12px] text-muted-2">
+              Click a size to add it to, or take it off, every color. The shop only shows the sizes that are on.{" "}
+              <strong className="text-paper">One Size</strong> (bags, hats, beanies…) is a product&apos;s only size, so
+              choosing it — or going back to the regular sizes — replaces all the size rows. Nothing is saved or deleted
+              until you press Save product; past orders keep their record.
+            </p>
+          </div>
 
           <ConfirmDialog
             open={removingSize !== null}
@@ -829,6 +857,21 @@ export function ProductEditorForm({
                 const stock = rows.reduce((n, r) => n + r.stockQty, 0);
                 return stock > 0 ? ` The ${stock} in stock across ${rows.length} ${rows.length === 1 ? "row" : "rows"} goes with it.` : "";
               })()}
+            </p>
+            <p>It only happens when you press Save product. Past orders keep their line items.</p>
+          </ConfirmDialog>
+
+          <ConfirmDialog
+            open={switchingTo !== null}
+            title={switchingTo === ONE_SIZE ? "Switch to One Size?" : "Switch to the regular sizes?"}
+            confirmLabel="Yes, switch"
+            cancelLabel="No, keep it"
+            onCancel={() => setSwitchingTo(null)}
+            onConfirm={() => switchingTo && switchTo(switchingTo)}
+          >
+            <p>
+              This replaces every size row ({variants.length} {variants.length === 1 ? "row" : "rows"}, {variants.reduce((n, r) => n + r.stockQty, 0)} in stock)
+              with {switchingTo === ONE_SIZE ? "a single One Size row" : "S, M, L, XL, XXL and XXXL rows"} for each color, all at 0 stock.
             </p>
             <p>It only happens when you press Save product. Past orders keep their line items.</p>
           </ConfirmDialog>
@@ -958,8 +1001,9 @@ export function ProductEditorForm({
 
         <Panel title="Size guide" className="mt-4.5">
           <p className="mb-2 text-[12px] text-muted-2">
-            Measurements shown on this product&apos;s PDP under &quot;Size guide →&quot;. Leave every row empty and
-            this product simply has no size guide — the link is hidden and no default chart is shown.
+            Measurements and/or pictures shown on this product&apos;s PDP under &quot;Size guide →&quot;. Leave every
+            row empty and add no pictures and this product simply has no size guide — the link is hidden and no default
+            chart is shown.
           </p>
           <div className="mb-2.5 flex flex-wrap items-center gap-2">
             <button
@@ -990,7 +1034,7 @@ export function ProductEditorForm({
                   disabled={!importTemplateId}
                   className="border border-line-2 px-2.5 py-1.5 text-[12px] hover:border-lime disabled:opacity-40"
                 >
-                  Import (replaces current table)
+                  Import (replaces the current table and pictures)
                 </button>
               </>
             )}
@@ -1006,6 +1050,9 @@ export function ProductEditorForm({
             onAddRow={addSizeRow}
             onRemoveRow={removeSizeRow}
           />
+          <div className="mt-4">
+            <SizeGuideImages images={sgImages} onChange={setSgImages} />
+          </div>
         </Panel>
       </div>
 

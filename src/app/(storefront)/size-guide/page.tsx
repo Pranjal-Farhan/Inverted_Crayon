@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Size Guide", alternates: { canonical
 export default function SizeGuidePage() {
   return (
     <section className="pg pb-16">
-      <div className="mx-auto max-w-[760px]">
+      <div className="mx-auto max-w-[900px]">
         <div className="pt-8 pb-1.5 text-center">
           <h1 className="font-impact text-[clamp(40px,6vw,72px)] uppercase leading-[0.85] tracking-[1px]">
             Size <span className="text-lime">Guide</span>

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { requireAdminArea } from "@/lib/admin-guard";
-import { MAX_SIZE_GUIDE_COLUMNS } from "@/lib/size-guide";
+import { sizeGuideSchema } from "@/lib/product-schema";
 
 async function requireAdmin() {
   return requireAdminArea("size-guides");
@@ -15,15 +15,10 @@ function isUniqueConstraintError(e: unknown): boolean {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 }
 
-const sizeGuideDataSchema = z.object({
-  columns: z.array(z.string().trim().min(1)).min(1).max(MAX_SIZE_GUIDE_COLUMNS),
-  rows: z.array(z.object({ size: z.string().trim().min(1), values: z.array(z.string()) })).min(1),
-});
-
 const saveSchema = z.object({
   id: z.string().optional(),
   name: z.string().trim().min(1, "Enter a name.").max(60, "Keep it under 60 characters."),
-  data: sizeGuideDataSchema,
+  data: sizeGuideSchema,
 });
 
 export type SizeGuideTemplateActionResult = { ok: true } | { ok: false; error: string };
