@@ -80,6 +80,16 @@ const SIZE_LOOK: Record<SizeState, { word: string; note?: string; idle: string; 
   },
 };
 
+type ColorStatus = "in-stock" | "preorder" | "sold-out";
+
+/** Whether a color has anything to buy, in the same colors as the size boxes: lime = at least one
+ * size in stock, yellow = nothing in stock but open to preorder, red = sold out. */
+const COLOR_STATUS: Record<ColorStatus, { word: string; dot: string; text: string }> = {
+  "in-stock": { word: "In stock", dot: "bg-lime", text: "text-lime" },
+  preorder: { word: "Preorder", dot: "bg-yellow", text: "text-yellow" },
+  "sold-out": { word: "Sold out", dot: "bg-error", text: "text-error" },
+};
+
 export function AddToCartForm({
   productId,
   slug,
@@ -102,6 +112,20 @@ export function AddToCartForm({
   preorderGuidelines: PreorderGuidelinesData | null;
 }) {
   const colors = useMemo(() => [...new Set(variants.map((v) => v.color))], [variants]);
+  // Per color, across all its sizes: anything in stock → in stock; else anything open to preorder →
+  // preorder; else sold out.
+  const colorStatus = useMemo(() => {
+    const out = new Map<string, ColorStatus>();
+    for (const c of colors) {
+      const own = variants.filter((v) => v.color === c);
+      out.set(c, own.some((v) => v.stockQty > 0) ? "in-stock" : own.some(variantPreorderEligible) ? "preorder" : "sold-out");
+    }
+    return out;
+  }, [colors, variants]);
+  const statusGroups = (["in-stock", "preorder", "sold-out"] as const)
+    .map((status) => ({ status, names: colors.filter((c) => colorStatus.get(c) === status) }))
+    .filter((g) => g.names.length > 0);
+  const everyColorInStock = statusGroups.length === 1 && statusGroups[0].status === "in-stock";
   // Every color comes in the same sizes (the admin picks them per product, in
   // ProductEditorForm.tsx) — shown in the standard order left to right regardless of which size was
   // saved first. A size that's out of stock gets the sold-out / preorder treatment below; a size the
@@ -161,18 +185,49 @@ export function AddToCartForm({
       <p className="optlab mb-2 font-label text-sm tracking-[1.6px] text-muted">
         COLOR{colors.length === 1 ? ` — ${colors[0]}` : ""}
       </p>
-      <div className="mb-5.5 flex gap-2.5">
+      {/* Which colors can be bought, right above the swatches (each swatch carries the same mark). */}
+      <div className="mb-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]" data-testid="color-stock">
+        {everyColorInStock ? (
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden className={`inline-block h-2 w-2 ${COLOR_STATUS["in-stock"].dot}`} />
+            <span className={`font-semibold ${COLOR_STATUS["in-stock"].text}`}>{colors.length === 1 ? "In stock" : "All colors in stock"}</span>
+          </span>
+        ) : (
+          statusGroups.map(({ status, names }) => (
+            <span key={status} className="flex items-baseline gap-1.5">
+              <span aria-hidden className={`inline-block h-2 w-2 ${COLOR_STATUS[status].dot}`} />
+              <span className={`font-semibold ${COLOR_STATUS[status].text}`}>
+                {COLOR_STATUS[status].word}
+                {colors.length > 1 ? ":" : ""}
+              </span>
+              {colors.length > 1 && <span className="text-paper">{names.join(", ")}</span>}
+            </span>
+          ))
+        )}
+      </div>
+      <div className="mb-5.5 flex flex-wrap gap-2.5">
         {colors.map((c) => {
           const swatch = variants.find((v) => v.color === c)?.colorHex ?? "#444";
+          const status = colorStatus.get(c) ?? "sold-out";
+          const word = COLOR_STATUS[status].word.toLowerCase();
           return (
-            <button
-              key={c}
-              onClick={() => setColor(c)}
-              aria-label={c}
-              title={c}
-              className={`h-[26px] w-[26px] rounded-full border-2 ${color === c ? "border-white" : "border-[#444]"}`}
-              style={{ background: swatch }}
-            />
+            <span key={c} className="relative inline-flex">
+              <button
+                onClick={() => setColor(c)}
+                aria-label={`${c}, ${word}`}
+                aria-pressed={color === c}
+                title={`${c} — ${word}`}
+                className={`h-[26px] w-[26px] rounded-full border-2 ${color === c ? "border-white" : "border-[#444]"} ${status === "sold-out" ? "opacity-50" : ""}`}
+                style={{ background: swatch }}
+              />
+              {status === "sold-out" && (
+                // A sold-out color is also crossed through, so it doesn't depend on the dot's color alone.
+                <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+                  <span className="absolute left-1/2 top-1/2 h-[2px] w-[40px] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-error" />
+                </span>
+              )}
+              <span aria-hidden className={`pointer-events-none absolute -right-1 -top-1 h-[9px] w-[9px] border border-ink ${COLOR_STATUS[status].dot}`} />
+            </span>
           );
         })}
       </div>
