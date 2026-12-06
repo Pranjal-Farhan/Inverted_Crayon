@@ -103,3 +103,32 @@ export const DEFAULT_TERMS_PAGE: LegalPageData = {
     { title: "Contact", body: "Questions about these terms? Reach us on the Contact page." },
   ],
 };
+
+// ---------- preorder guidelines (the pop-up under the Preorder button on a product page) ----------
+
+export type PreorderGuideline = { heading: string; text: string };
+
+export type PreorderGuidelinesData = {
+  /** Off = no "Preorder guidelines" button on product pages. */
+  enabled: boolean;
+  /** The button's label and the pop-up's heading. */
+  title: string;
+  items: PreorderGuideline[];
+};
+
+export const MAX_PREORDER_GUIDELINES = 20;
+export const MAX_GUIDELINE_HEADING = 80;
+export const MAX_GUIDELINE_TEXT = 1500;
+
+/** What shows until the admin edits it — only things that are true of how preorders work today
+ * (cash on delivery, nothing charged online, a sales agent follows up). The admin replaces it with
+ * their own policy in Admin → Footer → Preorder guidelines. */
+export const DEFAULT_PREORDER_GUIDELINES: PreorderGuidelinesData = {
+  enabled: true,
+  title: "Preorder guidelines",
+  items: [
+    { heading: "What a preorder is", text: "This size is sold out right now, but you can still order it." },
+    { heading: "What happens next", text: "After you place the order, our sales agent will reach out to confirm the details with you." },
+    { heading: "Payment", text: "Cash on delivery. Nothing is charged online when you place a preorder." },
+  ],
+};

@@ -7,6 +7,8 @@ import { formatTaka } from "@/lib/money";
 import { subscribeBackInStock } from "@/actions/back-in-stock";
 import { Crown } from "@/components/brand/Crown";
 import { APPAREL_SIZES, APPAREL_SIZES_XS, ONE_SIZE } from "@/lib/sizes";
+import { PreorderGuidelinesDialog } from "@/components/storefront/PreorderGuidelinesDialog";
+import type { PreorderGuidelinesData } from "@/lib/footer-defaults";
 
 const SPLAT_COLORS = ["#ff2d84", "#c3f53a", "#26a7e6", "#ffd23b"];
 type Splat = { id: number; x: number; y: number; size: number; color: string };
@@ -86,6 +88,7 @@ export function AddToCartForm({
   accentColor,
   deliveryChargeInsideDhaka = null,
   deliveryChargeOutsideDhaka = null,
+  preorderGuidelines,
 }: {
   productId: string;
   slug: string;
@@ -95,6 +98,8 @@ export function AddToCartForm({
   /** Product-level shipping override, snapshotted onto the cart line — null uses the store default. */
   deliveryChargeInsideDhaka?: number | null;
   deliveryChargeOutsideDhaka?: number | null;
+  /** The admin's preorder guidelines (Admin → Footer), or null to show no "Preorder guidelines" button. */
+  preorderGuidelines: PreorderGuidelinesData | null;
 }) {
   const colors = useMemo(() => [...new Set(variants.map((v) => v.color))], [variants]);
   // Every color comes in the same sizes (the admin picks them per product, in
@@ -120,6 +125,7 @@ export function AddToCartForm({
   );
   const [qty, setQty] = useState(1);
   const [notifyOpen, setNotifyOpen] = useState(false);
+  const [guidelinesOpen, setGuidelinesOpen] = useState(false);
   const { addLine } = useCart();
   const [notifyState, notifyAction, notifyPending] = useActionState(subscribeBackInStock, null);
 
@@ -268,6 +274,18 @@ export function AddToCartForm({
           </Button>
         )}
       </div>
+      {/* Right under the Preorder button, only while a preorder size is picked. */}
+      {preorderEligible && preorderGuidelines && (
+        <button
+          type="button"
+          onClick={() => setGuidelinesOpen(true)}
+          aria-haspopup="dialog"
+          className="mb-4.5 -mt-1 flex w-full items-center justify-center gap-2 border border-dashed border-yellow px-4 py-2.5 font-label text-[15px] tracking-[1.2px] text-yellow transition-colors hover:bg-yellow/10"
+        >
+          <Crown className="h-[16px] w-[18px] shrink-0" />
+          {preorderGuidelines.title}
+        </button>
+      )}
       {variant && (
         <p className="text-[13px] text-muted">
           {formatTaka(variant.price)}
@@ -321,6 +339,10 @@ export function AddToCartForm({
             )}
           </div>
         </div>
+      )}
+
+      {preorderGuidelines && (
+        <PreorderGuidelinesDialog open={guidelinesOpen} data={preorderGuidelines} onClose={() => setGuidelinesOpen(false)} />
       )}
     </div>
   );

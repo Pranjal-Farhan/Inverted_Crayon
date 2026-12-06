@@ -13,6 +13,7 @@ import { Crown } from "@/components/brand/Crown";
 import { pickAccent } from "@/lib/accent-color";
 import { toNumber } from "@/lib/money";
 import { AddToCartForm } from "@/components/storefront/AddToCartForm";
+import { getPreorderGuidelines } from "@/lib/preorder-guidelines";
 import { HeroCarousel } from "@/components/storefront/HeroCarousel";
 import { ScrambleHeadline } from "@/components/storefront/ScrambleHeadline";
 import { CrayonScribble } from "@/components/brand/CrayonScribble";
@@ -28,7 +29,7 @@ import { DEFAULT_GENDER_CARDS, type GenderCardsData } from "@/lib/gender-cards-d
 export const revalidate = 300;
 
 export default async function HomePage() {
-  const [heroBlock, featuredBlock, genderCardsBlock, newProductsRaw, explorerData] = await Promise.all([
+  const [heroBlock, featuredBlock, genderCardsBlock, newProductsRaw, explorerData, preorderGuidelines] = await Promise.all([
     getContentBlock("home_hero"),
     getContentBlock("home_featured_drop"),
     getContentBlock("home_gender_cards"),
@@ -36,6 +37,7 @@ export default async function HomePage() {
     // Categories + a capped product preview per category, for the homepage drill-down — same
     // taxonomy the admin already manages from /admin/categories (§5.1).
     getHomeCategoryExplorerData(),
+    getPreorderGuidelines(),
   ]);
 
   const hero: HeroData = { ...DEFAULT_HERO, ...(heroBlock?.data as Partial<HeroData> | undefined) };
@@ -190,6 +192,7 @@ export default async function HomePage() {
                     ? toNumber(featuredProduct.deliveryChargeOutsideDhaka)
                     : null
                 }
+                preorderGuidelines={preorderGuidelines}
               />
             </div>
           </div>

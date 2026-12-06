@@ -9,6 +9,13 @@ import type {
   FaqPageData,
   ContactPageData,
   LegalPageData,
+  PreorderGuidelinesData,
+} from "@/lib/footer-defaults";
+import {
+  DEFAULT_PREORDER_GUIDELINES,
+  MAX_GUIDELINE_HEADING,
+  MAX_GUIDELINE_TEXT,
+  MAX_PREORDER_GUIDELINES,
 } from "@/lib/footer-defaults";
 
 async function requireAdmin() {
@@ -87,5 +94,26 @@ export async function saveTermsPage(data: LegalPageData): Promise<SaveLegalResul
     { heading: data.heading.trim(), lastUpdated: data.lastUpdated.trim(), sections },
     "/terms",
   );
+  return { ok: true };
+}
+
+export type SavePreorderGuidelinesResult = { ok: true } | { ok: false; error: string };
+
+/** The "Preorder guidelines" button's text (read by getPreorderGuidelines() for every product page). */
+export async function savePreorderGuidelines(data: PreorderGuidelinesData): Promise<SavePreorderGuidelinesResult> {
+  await requireAdmin();
+  const title = (data.title ?? "").trim() || DEFAULT_PREORDER_GUIDELINES.title;
+  if (title.length > 60) return { ok: false, error: "Keep the title under 60 characters." };
+
+  const items = (Array.isArray(data.items) ? data.items : [])
+    .map((i) => ({ heading: String(i?.heading ?? "").trim(), text: String(i?.text ?? "").trim() }))
+    .filter((i) => i.text.length > 0);
+  if (items.length > MAX_PREORDER_GUIDELINES) return { ok: false, error: `Keep it to ${MAX_PREORDER_GUIDELINES} guidelines or fewer.` };
+  if (items.some((i) => i.heading.length > MAX_GUIDELINE_HEADING)) return { ok: false, error: `Keep each heading under ${MAX_GUIDELINE_HEADING} characters.` };
+  if (items.some((i) => i.text.length > MAX_GUIDELINE_TEXT)) return { ok: false, error: `Keep each guideline under ${MAX_GUIDELINE_TEXT} characters.` };
+  const enabled = data.enabled !== false;
+  if (enabled && items.length === 0) return { ok: false, error: "Add at least one guideline — or switch the button off." };
+
+  await saveBlock("preorder_guidelines", { enabled, title, items }, "/");
   return { ok: true };
 }

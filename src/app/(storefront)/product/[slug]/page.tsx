@@ -11,6 +11,7 @@ import { TrackRecentlyViewed, RecentlyViewedRail } from "@/components/storefront
 import { formatTaka } from "@/lib/money";
 import { toNumber } from "@/lib/money";
 import { parseSizeGuide } from "@/lib/size-guide";
+import { getPreorderGuidelines } from "@/lib/preorder-guidelines";
 import { pickAccent } from "@/lib/accent-color";
 import { Crown } from "@/components/brand/Crown";
 import { WishlistButton } from "@/components/storefront/WishlistButton";
@@ -42,6 +43,7 @@ export default async function ProductPage({ params }: Props) {
   const data = await getCachedProductForPDP(slug);
   if (!data) notFound();
   const { product, display, related, variantPrices } = data;
+  const preorderGuidelines = await getPreorderGuidelines();
 
   // Wishlist-saved state and login state are both read client-side (WishlistButton) so this
   // page itself never calls cookies()/getCustomerSession() and can stay static/ISR — see
@@ -122,6 +124,7 @@ export default async function ProductPage({ params }: Props) {
             title={product.title}
             variants={variantOptions}
             accentColor={accent.color}
+            preorderGuidelines={preorderGuidelines}
             deliveryChargeInsideDhaka={
               product.deliveryChargeInsideDhaka != null ? toNumber(product.deliveryChargeInsideDhaka) : null
             }
