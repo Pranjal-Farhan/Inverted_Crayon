@@ -5,6 +5,7 @@ import { useRef, useState, useTransition } from "react";
 import {
   saveHomeHero,
   saveFeaturedDrop,
+  setFeaturedDropEnabled,
   uploadLogoImage,
   uploadHeroImages,
   saveGenderHero,
@@ -13,7 +14,7 @@ import {
   uploadGenderCardImage,
   saveMarquee,
 } from "@/actions/admin-content";
-import type { HeroData } from "@/lib/hero-defaults";
+import { clampHeroCount, HERO_AUTOPLAY_MS, HERO_MAX_COUNT, HERO_MIN_COUNT, type HeroData, type HeroSource } from "@/lib/hero-defaults";
 import type { GenderHeroData } from "@/lib/gender-hero-defaults";
 import type { GenderCardsData } from "@/lib/gender-cards-defaults";
 import { MARQUEE_MIN_LINES, MARQUEE_MAX_LINES, type MarqueeData } from "@/lib/marquee-defaults";
@@ -22,6 +23,7 @@ import { Panel } from "@/components/admin/Panel";
 export function ContentCmsView({
   hero,
   featuredProductId,
+  featuredEnabled,
   products,
   menHero,
   womenHero,
@@ -30,6 +32,7 @@ export function ContentCmsView({
 }: {
   hero: HeroData;
   featuredProductId: string | null;
+  featuredEnabled: boolean;
   products: { id: string; title: string }[];
   menHero: GenderHeroData;
   womenHero: GenderHeroData;
@@ -38,6 +41,10 @@ export function ContentCmsView({
 }) {
   const [data, setData] = useState(hero);
   const [productId, setProductId] = useState(featuredProductId ?? "");
+  const [featuredOn, setFeaturedOn] = useState(featuredEnabled);
+  const [featuredToggling, setFeaturedToggling] = useState(false);
+  const [featuredError, setFeaturedError] = useState<string | null>(null);
+  const [heroPick, setHeroPick] = useState("");
   const [pending, startTransition] = useTransition();
   const [saved, setSaved] = useState<string | null>(null);
   const [uploading, setUploading] = useState<"logo" | "hero" | null>(null);
@@ -179,6 +186,47 @@ export function ContentCmsView({
     });
   }
 
+  // The slideshow's product list and settings are part of the hero's data, so they go live with the
+  // hero's own Publish button, like its text does.
+  const productTitles = new Map(products.map((p) => [p.id, p.title]));
+  const pickableProducts = products.filter((p) => !data.heroProductIds.includes(p.id));
+
+  function addHeroProduct() {
+    if (!heroPick || data.heroProductIds.length >= HERO_MAX_COUNT) return;
+    setData((d) => (d.heroProductIds.includes(heroPick) ? d : { ...d, heroProductIds: [...d.heroProductIds, heroPick] }));
+    setHeroPick("");
+  }
+  function moveHeroProduct(index: number, by: -1 | 1) {
+    setData((d) => {
+      const target = index + by;
+      if (target < 0 || target >= d.heroProductIds.length) return d;
+      const ids = [...d.heroProductIds];
+      [ids[index], ids[target]] = [ids[target], ids[index]];
+      return { ...d, heroProductIds: ids };
+    });
+  }
+  function removeHeroProduct(id: string) {
+    setData((d) => ({ ...d, heroProductIds: d.heroProductIds.filter((x) => x !== id) }));
+  }
+
+  // The Featured drop switch saves the moment it is pressed — no Publish needed — so "turn it off"
+  // does what it says straight away. It goes back to how it was if the save does not go through.
+  async function toggleFeaturedDrop() {
+    const next = !featuredOn;
+    setFeaturedError(null);
+    setFeaturedToggling(true);
+    setFeaturedOn(next);
+    try {
+      await setFeaturedDropEnabled(next);
+      flash("drop-switch");
+    } catch {
+      setFeaturedOn(!next);
+      setFeaturedError("That didn't save, so nothing changed. Please try again.");
+    } finally {
+      setFeaturedToggling(false);
+    }
+  }
+
   return (
     <div>
       <Panel title="Brand identity">
@@ -278,45 +326,186 @@ export function ContentCmsView({
           </div>
         </div>
 
-        <div className="mb-3">
-          <label className="font-label mb-1 block text-[12px] tracking-[1px] text-muted">Hero carousel images</label>
-          <div className="mb-2 flex flex-wrap gap-2">
-            {data.heroImages.map((url) => (
-              <div key={url} className="group relative h-16 w-16 overflow-hidden border border-line">
-                <Image src={url} alt="" fill sizes="64px" className="object-cover" />
-                <button
-                  type="button"
-                  onClick={() => removeHeroImage(url)}
-                  aria-label="Remove image"
-                  className="absolute right-0.5 top-0.5 hidden h-5 w-5 items-center justify-center rounded-full bg-ink/80 text-xs text-paper group-hover:flex"
-                >
-                  ✕
-                </button>
-              </div>
+        <div className="mb-3 border-t border-line pt-3">
+          <p className="font-label mb-1 text-[12px] tracking-[1px] text-muted">HERO SLIDESHOW</p>
+          <p className="mb-2 text-[13px] text-muted">
+            The pictures that slide by next to the headline. Customers can swipe them (or use the arrows), and tapping a
+            product slide opens that product. It moves on by itself every {HERO_AUTOPLAY_MS / 1000} seconds.
+          </p>
+          <div role="radiogroup" aria-label="What the hero slideshow shows" className="flex flex-col gap-2 text-[13px]">
+            {(
+              [
+                {
+                  value: "NEWEST" as HeroSource,
+                  label: "Newest products",
+                  hint: "your newest products that have a photo, newest first. It updates by itself whenever you add a product.",
+                },
+                {
+                  value: "PICKED" as HeroSource,
+                  label: "Products I choose",
+                  hint: "you pick which products, and the order they appear in.",
+                },
+                {
+                  value: "IMAGES" as HeroSource,
+                  label: "Pictures I upload",
+                  hint: "plain pictures, not linked to a product (the way the hero used to work).",
+                },
+              ]
+            ).map((opt) => (
+              <label key={opt.value} className="flex cursor-pointer items-start gap-2">
+                <input
+                  type="radio"
+                  name="heroSource"
+                  checked={data.heroSource === opt.value}
+                  onChange={() => setData((d) => ({ ...d, heroSource: opt.value }))}
+                  className="mt-1 accent-lime"
+                />
+                <span>
+                  <strong className="text-paper">{opt.label}</strong>
+                  <span className="text-muted-2"> — {opt.hint}</span>
+                </span>
+              </label>
             ))}
           </div>
-          <input
-            ref={heroInputRef}
-            type="file"
-            accept="image/*"
-            multiple
-            className="hidden"
-            onChange={(e) => {
-              if (e.target.files?.length) handleHeroFiles(e.target.files);
-              e.target.value = "";
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => heroInputRef.current?.click()}
-            disabled={uploading === "hero"}
-            className="border border-line-2 px-3 py-1.5 text-[13px] hover:border-lime disabled:opacity-50"
-          >
-            {uploading === "hero" ? "Uploading…" : "+ Add hero image"}
-          </button>
-          <p className="mt-1 text-[11px] text-muted-2">
-            No images uploaded yet? The hero shows a styled placeholder instead. Add one or more to run a real photo
-            carousel.
+
+          {data.heroSource === "NEWEST" && (
+            <div className="mt-3">
+              <label htmlFor="hero-count" className="font-label mb-1 block text-[12px] tracking-[1px] text-muted">
+                How many products ({HERO_MIN_COUNT}–{HERO_MAX_COUNT})
+              </label>
+              <input
+                id="hero-count"
+                type="number"
+                min={HERO_MIN_COUNT}
+                max={HERO_MAX_COUNT}
+                value={Number.isFinite(data.heroCount) ? data.heroCount : ""}
+                onChange={(e) => setData((d) => ({ ...d, heroCount: e.target.value === "" ? NaN : Number(e.target.value) }))}
+                onBlur={() => setData((d) => ({ ...d, heroCount: clampHeroCount(d.heroCount) }))}
+                className="w-24 border border-line-2 bg-ink px-2.5 py-1.5 text-sm"
+              />
+            </div>
+          )}
+
+          {data.heroSource === "PICKED" && (
+            <div className="mt-3">
+              <label htmlFor="hero-pick" className="font-label mb-1 block text-[12px] tracking-[1px] text-muted">
+                Add a product ({data.heroProductIds.length} of {HERO_MAX_COUNT} chosen)
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <select
+                  id="hero-pick"
+                  value={heroPick}
+                  onChange={(e) => setHeroPick(e.target.value)}
+                  disabled={data.heroProductIds.length >= HERO_MAX_COUNT}
+                  className="min-w-0 flex-1 border border-line-2 bg-ink px-2.5 py-1.5 text-sm"
+                >
+                  <option value="">Choose a product…</option>
+                  {pickableProducts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={addHeroProduct}
+                  disabled={!heroPick || data.heroProductIds.length >= HERO_MAX_COUNT}
+                  className="border border-line-2 px-3 py-1.5 text-[13px] hover:border-lime disabled:opacity-40"
+                >
+                  + Add
+                </button>
+              </div>
+              {data.heroProductIds.length > 0 ? (
+                <ol className="mt-2 flex flex-col gap-1.5" aria-label="Products in the hero slideshow, in order">
+                  {data.heroProductIds.map((id, i) => (
+                    <li key={id} className="flex items-center gap-2 border border-line-2 bg-ink px-2.5 py-1.5 text-sm">
+                      <span className="font-label w-6 shrink-0 text-muted-2">{String(i + 1).padStart(2, "0")}</span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {productTitles.get(id) ?? <span className="text-muted-2">(no longer available)</span>}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => moveHeroProduct(i, -1)}
+                        disabled={i === 0}
+                        aria-label={`Move ${productTitles.get(id) ?? "product"} up`}
+                        className="h-7 w-7 border border-line-2 text-[13px] hover:border-lime disabled:opacity-30"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveHeroProduct(i, 1)}
+                        disabled={i === data.heroProductIds.length - 1}
+                        aria-label={`Move ${productTitles.get(id) ?? "product"} down`}
+                        className="h-7 w-7 border border-line-2 text-[13px] hover:border-lime disabled:opacity-30"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeHeroProduct(id)}
+                        aria-label={`Remove ${productTitles.get(id) ?? "product"}`}
+                        className="h-7 w-7 border border-line-2 text-[13px] text-error hover:border-error"
+                      >
+                        ✕
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="mt-2 text-[12px] text-muted-2">
+                  Nothing chosen yet — until you add a product the hero shows your newest products instead.
+                </p>
+              )}
+            </div>
+          )}
+
+          {data.heroSource === "IMAGES" && (
+            <div className="mt-3">
+              <label className="font-label mb-1 block text-[12px] tracking-[1px] text-muted">Hero carousel images</label>
+              <div className="mb-2 flex flex-wrap gap-2">
+                {data.heroImages.map((url) => (
+                  <div key={url} className="group relative h-16 w-16 overflow-hidden border border-line">
+                    <Image src={url} alt="" fill sizes="64px" className="object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => removeHeroImage(url)}
+                      aria-label="Remove image"
+                      className="absolute right-0.5 top-0.5 hidden h-5 w-5 items-center justify-center rounded-full bg-ink/80 text-xs text-paper group-hover:flex"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <input
+                ref={heroInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  if (e.target.files?.length) handleHeroFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => heroInputRef.current?.click()}
+                disabled={uploading === "hero"}
+                className="border border-line-2 px-3 py-1.5 text-[13px] hover:border-lime disabled:opacity-50"
+              >
+                {uploading === "hero" ? "Uploading…" : "+ Add hero image"}
+              </button>
+              <p className="mt-1 text-[11px] text-muted-2">
+                No images uploaded yet? The hero shows your newest products instead (or a styled placeholder if there
+                are none). Add one or more to run a plain photo slideshow.
+              </p>
+            </div>
+          )}
+          <p className="mt-2 text-[11px] text-muted-2">
+            Changes here go live when you press Publish. If your choice leaves nothing to show (no products with a photo,
+            or no pictures uploaded), another source stands in so the hero is never left empty.
           </p>
         </div>
 
@@ -324,7 +513,15 @@ export function ContentCmsView({
 
         <button
           disabled={pending}
-          onClick={() => startTransition(async () => { await saveHomeHero(data); flash("hero"); })}
+          onClick={() =>
+            startTransition(async () => {
+              // A count typed but not yet tidied (blank, 40…) is put in range before it is saved.
+              const next = { ...data, heroCount: clampHeroCount(data.heroCount) };
+              setData(next);
+              await saveHomeHero(next);
+              flash("hero");
+            })
+          }
           className="btn-primary mt-1 bg-lime px-4 py-2 font-impact text-sm text-ink disabled:opacity-50"
         >
           {saved === "hero" ? "Published ✓" : "Publish"}
@@ -377,9 +574,48 @@ export function ContentCmsView({
       </Panel>
 
       <Panel title="Featured drop" className="mt-4.5">
-        <label className="font-label mb-1.5 block text-[13px] tracking-[1.2px] text-muted">Featured product</label>
-        <select value={productId} onChange={(e) => setProductId(e.target.value)} className="w-full border border-line-2 bg-ink px-2.5 py-1.5 text-sm">
-          <option value="">None</option>
+        <div className="mb-3.5 flex flex-wrap items-center gap-3">
+          <span
+            className={`font-label border px-2 py-0.5 text-[13px] tracking-[1.2px] ${
+              featuredOn ? "border-lime text-lime" : "border-line-2 text-muted-2"
+            }`}
+          >
+            {featuredOn ? "ON" : "OFF"}
+          </span>
+          <p className="min-w-0 flex-1 text-[13px] text-muted" aria-live="polite">
+            {featuredOn
+              ? "The Featured drop section is showing on the homepage."
+              : "The Featured drop section is hidden — it does not show on the homepage."}
+          </p>
+          <button
+            type="button"
+            disabled={featuredToggling}
+            onClick={toggleFeaturedDrop}
+            className={
+              featuredOn
+                ? "border border-error px-4 py-2 font-impact text-sm text-error hover:bg-error/10 disabled:opacity-50"
+                : "btn-primary bg-lime px-4 py-2 font-impact text-sm text-ink disabled:opacity-50"
+            }
+          >
+            {featuredOn ? "Turn off" : "Turn on"}
+          </button>
+          {saved === "drop-switch" && <span className="text-[13px] text-lime">Saved ✓</span>}
+        </div>
+        {featuredError && <p className="mb-2 text-[13px] text-error">{featuredError}</p>}
+        <p className="mb-3 text-[12px] text-muted-2">
+          The switch works straight away — there is no need to press Publish. Turning it off only hides the section; the
+          product chosen below is remembered for when you turn it back on.
+        </p>
+        <label htmlFor="featured-product" className="font-label mb-1.5 block text-[13px] tracking-[1.2px] text-muted">
+          Featured product
+        </label>
+        <select
+          id="featured-product"
+          value={productId}
+          onChange={(e) => setProductId(e.target.value)}
+          className="w-full border border-line-2 bg-ink px-2.5 py-1.5 text-sm"
+        >
+          <option value="">Newest product (automatic)</option>
           {products.map((p) => (
             <option key={p.id} value={p.id}>
               {p.title}

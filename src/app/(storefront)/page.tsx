@@ -4,6 +4,7 @@ import {
   getCachedProductById,
   getContentBlock,
   getHomeCategoryExplorerData,
+  getHomeHeroProducts,
   getHomeNewProducts,
 } from "@/lib/public-cache";
 import { deriveProductDisplay } from "@/lib/product-view";
@@ -15,11 +16,14 @@ import { toNumber } from "@/lib/money";
 import { AddToCartForm } from "@/components/storefront/AddToCartForm";
 import { getPreorderGuidelines } from "@/lib/preorder-guidelines";
 import { HeroCarousel } from "@/components/storefront/HeroCarousel";
+import { HeroSlideCounter, HeroSlideshow } from "@/components/storefront/HeroSlideshow";
 import { ScrambleHeadline } from "@/components/storefront/ScrambleHeadline";
 import { CrayonScribble } from "@/components/brand/CrayonScribble";
 import { CategoryExplorer } from "@/components/storefront/CategoryExplorer";
 import { NewInGrid } from "@/components/storefront/NewInGrid";
-import { DEFAULT_HERO, type HeroData } from "@/lib/hero-defaults";
+import { DEFAULT_HERO, normalizeHeroSlideshow, type HeroData } from "@/lib/hero-defaults";
+import { buildHeroSlides } from "@/lib/hero-slides";
+import { parseFeaturedDrop } from "@/lib/featured-drop-defaults";
 import { DEFAULT_GENDER_CARDS, type GenderCardsData } from "@/lib/gender-cards-defaults";
 
 // 300s rather than the usual 3600s safety net: this page shows sale pricing (onSale/salePrice),
@@ -40,7 +44,8 @@ export default async function HomePage() {
     getPreorderGuidelines(),
   ]);
 
-  const hero: HeroData = { ...DEFAULT_HERO, ...(heroBlock?.data as Partial<HeroData> | undefined) };
+  const heroStored = { ...DEFAULT_HERO, ...(heroBlock?.data as Partial<HeroData> | undefined) };
+  const hero: HeroData = { ...heroStored, ...normalizeHeroSlideshow(heroStored) };
   const [headlineFirst, ...headlineRest] = hero.headline.split(" ");
   const headlineRestText = headlineRest.join(" ");
   const genderCards: GenderCardsData = {
@@ -48,8 +53,16 @@ export default async function HomePage() {
     ...(genderCardsBlock?.data as Partial<GenderCardsData> | undefined),
   };
 
-  const featuredId = (featuredBlock?.data as { productId?: string } | undefined)?.productId;
-  const featuredProduct = featuredId ? await getCachedProductById(featuredId) : newProductsRaw[0];
+  // The hero slideshow: products (the newest, or the ones the owner picked) or uploaded pictures.
+  const pickedHeroProducts =
+    hero.heroSource === "PICKED" && hero.heroProductIds.length > 0 ? await getHomeHeroProducts(hero.heroProductIds) : [];
+  const heroSlides = buildHeroSlides({ hero, newest: newProductsRaw, picked: pickedHeroProducts });
+
+  // The Featured drop: the product the owner picked (or the newest one), unless the owner has
+  // turned the section off in the admin. A picked product that is no longer live gives way to the newest.
+  const featuredDrop = parseFeaturedDrop(featuredBlock?.data);
+  const featuredPick = featuredDrop.enabled && featuredDrop.productId ? await getCachedProductById(featuredDrop.productId) : null;
+  const featuredProduct = !featuredDrop.enabled ? null : featuredPick?.status === "ACTIVE" ? featuredPick : (newProductsRaw[0] ?? null);
 
   const newInHasMore = newProductsRaw.length > 20;
   const newProducts = newProductsRaw.slice(0, 20).map((p) => deriveProductDisplay(p));
@@ -69,58 +82,56 @@ export default async function HomePage() {
   return (
     <>
       {/* HERO */}
-      <div
-        className="grid grid-cols-1 gap-7 py-10 desktop:grid-cols-[1.05fr_1fr]"
-        style={hero.backgroundColor ? { backgroundColor: hero.backgroundColor } : undefined}
-      >
-        <div className="relative">
-          <span className="font-scrawl flex items-center gap-2 text-[15px]">
-            {hero.eyebrow} <Crown className="h-6 w-8 text-white" />
-          </span>
-          <h1 className="font-impact mt-3 text-[clamp(54px,7.5vw,110px)] uppercase leading-[0.82]">
-            <ScrambleHeadline first={headlineFirst} rest={headlineRestText} />
-          </h1>
-          <div className="my-5 h-[5px] w-[min(400px,78%)] -rotate-[0.6deg] bg-white" />
-          <p className="mb-6.5 max-w-[32ch] text-[#dcdcda]">
-            {hero.sub}
-            <br />
-            <b className="font-scrawl font-normal">{hero.subBold}</b>
-          </p>
-          <Button href="/new" className="text-ink">Shop now</Button>
-          <div className="mt-5.5 flex items-center gap-3 font-label text-lg tracking-[2px] text-muted-2">
-            <span className="text-lime">01</span>
-            <span className="h-0.5 w-10 bg-line-2" />
-            02<span className="h-0.5 w-10 bg-line-2" />03
+      <HeroSlideshow slides={heroSlides}>
+        <div
+          className="grid grid-cols-1 gap-7 py-10 desktop:grid-cols-[1.05fr_1fr]"
+          style={hero.backgroundColor ? { backgroundColor: hero.backgroundColor } : undefined}
+        >
+          <div className="relative">
+            <span className="font-scrawl flex items-center gap-2 text-[15px]">
+              {hero.eyebrow} <Crown className="h-6 w-8 text-white" />
+            </span>
+            <h1 className="font-impact mt-3 text-[clamp(54px,7.5vw,110px)] uppercase leading-[0.82]">
+              <ScrambleHeadline first={headlineFirst} rest={headlineRestText} />
+            </h1>
+            <div className="my-5 h-[5px] w-[min(400px,78%)] -rotate-[0.6deg] bg-white" />
+            <p className="mb-6.5 max-w-[32ch] text-[#dcdcda]">
+              {hero.sub}
+              <br />
+              <b className="font-scrawl font-normal">{hero.subBold}</b>
+            </p>
+            <Button href="/new" className="text-ink">Shop now</Button>
+            <HeroSlideCounter className="mt-5.5" />
+            <CrayonScribble
+              id="hero"
+              color="var(--color-ic-lime)"
+              className="pointer-events-none absolute bottom-0 right-2 hidden h-20 w-28 -rotate-[8deg] opacity-90 desktop:block"
+            />
           </div>
-          <CrayonScribble
-            id="hero"
-            color="var(--color-ic-lime)"
-            className="pointer-events-none absolute bottom-0 right-2 hidden h-20 w-28 -rotate-[8deg] opacity-90 desktop:block"
-          />
-        </div>
-        <div className="relative">
-          <div className="aspect-[3/3.3]">
-            {hero.heroImages.length > 0 ? (
-              <HeroCarousel images={hero.heroImages} />
-            ) : (
-              <PlaceholderFrame accentColor="#26a7e6" shape="circle" label="HERO · MODEL / BACK PRINT" className="h-full w-full" />
-            )}
-          </div>
-          <div
-            className="font-scrawl glitch-text absolute right-[2%] top-[3%] z-[6] text-right text-lg"
-            data-text="Not NORMAL Never was."
-          >
-            Not <span className="relative text-[#cfcfcd] after:absolute after:-left-1 after:right-0 after:top-1/2 after:h-[3px] after:-rotate-[4deg] after:bg-pink after:content-['']">NORMAL</span>
-            <br />
-            <span className="text-yellow">Never</span> was.
-          </div>
-          <div className="font-scrawl absolute right-[-4px] top-[36%] z-[6] -rotate-[8deg] rounded-full border-2 border-white px-4 py-3 text-center text-[15px] leading-none">
-            <span className="text-pink">{hero.badge.split(" ").slice(0, 2).join(" ")}</span>
-            <br />
-            {hero.badge.split(" ").slice(2).join(" ") || "Live now"}
+          <div className="relative">
+            <div className="aspect-[3/3.3]">
+              {heroSlides.length > 0 ? (
+                <HeroCarousel />
+              ) : (
+                <PlaceholderFrame accentColor="#26a7e6" shape="circle" label="HERO · MODEL / BACK PRINT" className="h-full w-full" />
+              )}
+            </div>
+            <div
+              className="font-scrawl glitch-text absolute right-[2%] top-[3%] z-[6] text-right text-lg"
+              data-text="Not NORMAL Never was."
+            >
+              Not <span className="relative text-[#cfcfcd] after:absolute after:-left-1 after:right-0 after:top-1/2 after:h-[3px] after:-rotate-[4deg] after:bg-pink after:content-['']">NORMAL</span>
+              <br />
+              <span className="text-yellow">Never</span> was.
+            </div>
+            <div className="font-scrawl pointer-events-none absolute right-[-4px] top-[36%] z-[6] -rotate-[8deg] rounded-full border-2 border-white px-4 py-3 text-center text-[15px] leading-none">
+              <span className="text-pink">{hero.badge.split(" ").slice(0, 2).join(" ")}</span>
+              <br />
+              {hero.badge.split(" ").slice(2).join(" ") || "Live now"}
+            </div>
           </div>
         </div>
-      </div>
+      </HeroSlideshow>
 
       {/* CATEGORY SPOTLIGHT */}
       <div className="sh my-8 flex items-center gap-3 font-scrawl text-[30px]">

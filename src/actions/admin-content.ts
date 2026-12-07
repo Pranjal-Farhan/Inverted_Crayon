@@ -5,7 +5,8 @@ import { db } from "@/lib/db";
 import { requireAdminArea } from "@/lib/admin-guard";
 import { uploadToImgBb } from "@/lib/imgbb";
 import { invalidateContent } from "@/lib/invalidate";
-import type { HeroData } from "@/lib/hero-defaults";
+import { normalizeHeroSlideshow, type HeroData } from "@/lib/hero-defaults";
+import { parseFeaturedDrop, type FeaturedDropData } from "@/lib/featured-drop-defaults";
 import type { GenderHeroData } from "@/lib/gender-hero-defaults";
 import type { GenderCardsData } from "@/lib/gender-cards-defaults";
 import { MARQUEE_MIN_LINES, MARQUEE_MAX_LINES, type MarqueeData } from "@/lib/marquee-defaults";
@@ -14,24 +15,40 @@ async function requireAdmin() {
   return requireAdminArea("content");
 }
 
-export async function saveHomeHero(data: HeroData) {
+export async function saveHomeHero(input: HeroData) {
   await requireAdmin();
+  // The slideshow settings are forced into range here, so whatever the form sends, only a source,
+  // a count of 3–20 and a de-duplicated list of at most 20 product ids can ever be stored.
+  const data: HeroData = { ...input, ...normalizeHeroSlideshow(input) };
   await db.contentBlock.upsert({ where: { key: "home_hero" }, update: { data }, create: { key: "home_hero", data } });
   revalidatePath("/");
   revalidatePath("/admin/content");
   invalidateContent();
 }
 
-export async function saveFeaturedDrop(productId: string | null) {
-  await requireAdmin();
+async function writeFeaturedDrop(data: FeaturedDropData) {
   await db.contentBlock.upsert({
     where: { key: "home_featured_drop" },
-    update: { data: { productId } },
-    create: { key: "home_featured_drop", data: { productId } },
+    update: { data },
+    create: { key: "home_featured_drop", data },
   });
   revalidatePath("/");
   revalidatePath("/admin/content");
   invalidateContent();
+}
+
+/** Which product the Featured drop shows (null = the newest one). The on/off switch is left as it is. */
+export async function saveFeaturedDrop(productId: string | null) {
+  await requireAdmin();
+  const current = parseFeaturedDrop((await db.contentBlock.findUnique({ where: { key: "home_featured_drop" } }))?.data);
+  await writeFeaturedDrop({ productId: productId || null, enabled: current.enabled });
+}
+
+/** The Featured drop on/off switch. Off removes the whole section from the homepage; the chosen product is kept. */
+export async function setFeaturedDropEnabled(enabled: boolean) {
+  await requireAdmin();
+  const current = parseFeaturedDrop((await db.contentBlock.findUnique({ where: { key: "home_featured_drop" } }))?.data);
+  await writeFeaturedDrop({ productId: current.productId, enabled: enabled === true });
 }
 
 // Same reasoning as admin-products.ts's MAX_IMAGE_BYTES — 20MB leaves headroom under ImgBB's own

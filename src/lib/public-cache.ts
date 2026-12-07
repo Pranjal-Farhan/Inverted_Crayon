@@ -193,6 +193,22 @@ export const getHomeNewProducts = unstable_cache(
   { tags: ["products"], revalidate: 300 },
 );
 
+// The products the owner picked for the homepage hero slideshow, in the order they picked them.
+// Only live (ACTIVE) products come back — a product that has since been archived or turned back
+// into a draft simply drops out of the slideshow instead of linking to a page that 404s.
+export function getHomeHeroProducts(ids: string[]) {
+  return unstable_cache(
+    async () => {
+      if (ids.length === 0) return [];
+      const rows = await db.product.findMany({ where: { id: { in: ids }, status: "ACTIVE" }, include: PRODUCT_CARD_INCLUDE });
+      const byId = new Map(rows.map((p) => [p.id, p]));
+      return ids.flatMap((id) => byId.get(id) ?? []);
+    },
+    ["public-home-hero-products", ids.join(",")],
+    { tags: ["products"], revalidate: 300 },
+  )();
+}
+
 // No `take` cap — GenderHub.tsx renders every one of these under an "All Products {label}" heading
 // with no pagination, so capping this query silently hid products the heading promised to show.
 export function getGenderHubProducts(gender: "MEN" | "WOMEN") {
