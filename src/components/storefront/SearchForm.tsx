@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useSearchSuggestions } from "@/lib/use-search-suggestions";
 import { formatTaka } from "@/lib/money";
+import { beginNavigationTo } from "@/lib/navigation-pending";
 
 export function SearchForm({ initialQuery }: { initialQuery: string }) {
   const [q, setQ] = useState(initialQuery);
@@ -19,7 +20,9 @@ export function SearchForm({ initialQuery }: { initialQuery: string }) {
         className="flex gap-2.5"
         onSubmit={(e) => {
           e.preventDefault();
-          router.push(`/search?q=${encodeURIComponent(q.trim())}`);
+          const target = `/search?q=${encodeURIComponent(q.trim())}`;
+          beginNavigationTo(target);
+          router.push(target);
         }}
       >
         <input

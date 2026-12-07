@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { beginNavigationTo } from "@/lib/navigation-pending";
 import { getWishlistStatus, toggleWishlist } from "@/actions/customer-profile";
 import { useLoggedIn } from "@/lib/use-logged-in";
 
@@ -30,6 +31,7 @@ export function WishlistButton({ productId }: { productId: string }) {
       disabled={pending}
       onClick={() => {
         if (!loggedIn) {
+          beginNavigationTo("/account/login");
           router.push("/account/login");
           return;
         }

@@ -7,6 +7,7 @@ import { getSizeGuideForProduct } from "@/actions/size-guide-lookup";
 import type { SizeGuideData } from "@/lib/size-guide";
 import { SizeGuideReadTable } from "@/components/storefront/SizeGuideReadTable";
 import { SizeGuidePictures } from "@/components/storefront/SizeGuidePictures";
+import { CrayonLoader } from "@/components/ui/CrayonLoader";
 
 /** What the lookup for one slug came back with. `slug` ties a result to the product it was fetched
  * for, so a stale result is never shown after the ?product= param changes. */
@@ -74,7 +75,7 @@ export function SizeGuideClient() {
 
   // Only trust a result that was fetched for the slug currently in the URL.
   const current = lookup?.slug === slug ? lookup : null;
-  if (!current) return <Notice>Loading size guide…</Notice>;
+  if (!current) return <CrayonLoader size="inline" caption="Loading the size guide" className="mt-6 min-h-[200px]" />;
 
   switch (current.status) {
     case "ready":

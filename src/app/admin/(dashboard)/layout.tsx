@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentAdmin } from "@/lib/admin-guard";
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
 import { AdminTopbar } from "@/components/admin/AdminTopbar";
+import { NavigationPending } from "@/components/layout/NavigationPending";
 
 export default async function AdminDashboardLayout({ children }: { children: React.ReactNode }) {
   const admin = await getCurrentAdmin();
@@ -14,6 +15,7 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
         <AdminTopbar name={admin.name} role={admin.role} />
         <div className="p-5.5 desktop:p-6.5">{children}</div>
       </div>
+      <NavigationPending />
     </div>
   );
 }

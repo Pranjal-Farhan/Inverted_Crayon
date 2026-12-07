@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { beginNavigationTo } from "@/lib/navigation-pending";
 import { useState } from "react";
 import { deleteRecordedSales, setOrdersExcludedFromFinance } from "@/actions/admin-sales";
 import { Panel } from "@/components/admin/Panel";
@@ -130,7 +131,10 @@ export function SalesManager({ rows, variants, today }: { rows: SaleListRow[]; v
                 <tr
                   key={r.key}
                   id={r.id}
-                  onClick={() => router.push(r.href)}
+                  onClick={() => {
+                    beginNavigationTo(r.href);
+                    router.push(r.href);
+                  }}
                   className={`cursor-pointer border-b border-line align-top hover:bg-panel-2 ${r.removed ? "opacity-60" : ""}`}
                 >
                   <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>

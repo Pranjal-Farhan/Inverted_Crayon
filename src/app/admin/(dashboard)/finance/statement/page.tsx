@@ -61,7 +61,7 @@ export default async function FinanceStatementPage({ searchParams }: Props) {
           <Link href={printHref} target="_blank" prefetch={false} className="btn-primary bg-lime px-4 py-2 font-impact text-sm text-ink">
             Open printable statement / PDF →
           </Link>
-          <a href={csvHref} className="border border-line-2 px-4 py-2 text-sm hover:border-lime">
+          <a href={csvHref} data-no-nav-indicator className="border border-line-2 px-4 py-2 text-sm hover:border-lime">
             Download CSV
           </a>
         </div>

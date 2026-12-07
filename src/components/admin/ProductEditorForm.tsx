@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { beginNavigationTo } from "@/lib/navigation-pending";
 import { useId, useMemo, useRef, useState, useTransition } from "react";
 import {
   saveProduct,
@@ -612,6 +613,7 @@ export function ProductEditorForm({
             setUploadProgress(null);
           }
         }
+        beginNavigationTo(`/admin/products/${res.id}`);
         router.push(`/admin/products/${res.id}`);
         router.refresh();
       } catch (e) {

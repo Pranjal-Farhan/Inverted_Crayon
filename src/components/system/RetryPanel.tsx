@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Monogram } from "@/components/brand/Monogram";
+import { CrayonLoader } from "@/components/ui/CrayonLoader";
 
 /**
  * What a visitor sees instead of a bare "server error" when a page can't be built — almost always
@@ -76,6 +77,9 @@ export function RetryPanel({ retry, digest, variant }: { retry: () => void; dige
             ? "The database was quiet for a while and is coming back, or briefly couldn't be reached. Nothing is lost. We'll keep retrying for you."
             : "The shop was quiet for a while and is getting back on its feet. This normally takes just a few seconds — we'll try again for you."}
       </p>
+
+      {/* The shop can take a good while to wake up: something to watch meanwhile. */}
+      <CrayonLoader size="inline" caption={null} showAfterMs={0} className="my-1" />
 
       <div role="status" aria-live="polite" className="w-full max-w-[320px]">
         {trying ? (

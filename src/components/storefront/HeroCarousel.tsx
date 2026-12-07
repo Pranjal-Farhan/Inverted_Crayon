@@ -15,6 +15,7 @@ import { PlaceholderFrame } from "@/components/ui/PlaceholderFrame";
 import { HERO_AUTOPLAY_MS } from "@/lib/hero-defaults";
 import type { HeroSlide } from "@/lib/hero-slides";
 import { useHeroSlideshow, wrapIndex } from "@/components/storefront/HeroSlideshow";
+import { ignoreClickAsNavigation } from "@/lib/navigation-pending";
 
 /** How far (px) a finger or the mouse has to move sideways before it counts as a swipe rather than a tap. */
 const DRAG_START_PX = 8;
@@ -269,7 +270,9 @@ export function HeroCarousel() {
                   first={current && !warm}
                   onPictureIn={current && !warm ? () => setFirstPictureIn(true) : undefined}
                   onLinkClick={(e) => {
-                    if (swipedJustNow.current) e.preventDefault();
+                    if (!swipedJustNow.current) return;
+                    e.preventDefault();
+                    ignoreClickAsNavigation(e);
                   }}
                 />
               </div>

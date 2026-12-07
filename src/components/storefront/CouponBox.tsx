@@ -5,6 +5,7 @@ import { useCart } from "@/context/cart-context";
 import { couponBenefitLabel } from "@/lib/coupon-format";
 import { formatTaka } from "@/lib/money";
 import type { PromoResult } from "@/lib/use-promo";
+import { CrayonLoader } from "@/components/ui/CrayonLoader";
 
 /**
  * Checkout's coupon box. One coupon per order, enforced by what's on screen: once a coupon is
@@ -73,7 +74,10 @@ export function CouponBox({ result, loading }: { result: PromoResult; loading: b
       </form>
       {cart.promoCode &&
         (loading ? (
-          <p className="mt-1.5 text-[12px] text-muted">Checking {cart.promoCode}…</p>
+          <p className="mt-1.5 flex items-center gap-2 text-[12px] text-muted">
+            <CrayonLoader size="mini" caption={null} />
+            Checking {cart.promoCode}…
+          </p>
         ) : result && !result.ok ? (
           <div className="mt-1.5 flex items-start justify-between gap-3 text-[12px]">
             <span className="text-error">{result.reason}</span>

@@ -2,6 +2,7 @@
 
 import { useRouter, usePathname } from "next/navigation";
 import type { PLPSort } from "@/lib/plp";
+import { beginNavigationTo } from "@/lib/navigation-pending";
 
 const OPTIONS: { value: PLPSort; label: string }[] = [
   { value: "newest", label: "Newest" },
@@ -21,7 +22,9 @@ export function SortSelect({ current, queryString }: { current: PLPSort; querySt
         const sp = new URLSearchParams(queryString);
         sp.set("sort", e.target.value);
         sp.delete("page");
-        router.push(`${pathname}?${sp.toString()}`);
+        const target = `${pathname}?${sp.toString()}`;
+        beginNavigationTo(target);
+        router.push(target);
       }}
       className="border border-line-2 bg-panel px-3 py-1.5 font-label text-[14px] tracking-[1px] text-muted"
     >

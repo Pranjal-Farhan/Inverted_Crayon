@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { beginNavigationTo } from "@/lib/navigation-pending";
 import { deleteRecordedSale } from "@/actions/admin-sales";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { RecordSaleForm, type RecordedSaleInitial } from "@/components/admin/RecordSaleForm";
@@ -70,6 +71,7 @@ export function RecordedSaleAdmin({ initial, variants, today, canEditItems }: { 
             const r = await attempt(() => deleteRecordedSale(initial.id));
             setAsking(false);
             if (!r.ok) return setError(r.error);
+            beginNavigationTo("/admin/orders");
             router.push("/admin/orders");
           })
         }

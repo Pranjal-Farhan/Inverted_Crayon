@@ -167,26 +167,190 @@ button {
 .btn-primary:active {
   transform: rotate(-1deg) translateY(0);
 }
-/* Loading skeletons — a panel-colored block with a lime-tinted shimmer sweeping across it,
-   used by Skeleton.tsx and every route's loading.tsx (§ Next.js loading UI) to mask fetch
-   delay. Neutralized along with every other animation by the prefers-reduced-motion block
-   above — the static panel-colored shape alone still reads as "loading" without the sweep. */
-.skeleton {
-  position: relative;
-  overflow: hidden;
-  background: var(--color-ic-panel-2);
+/* Crayon loader — a game of Criss-Cross played in crayon (CrayonLoader.tsx, CrayonGame.tsx).
+   Every mark is an SVG path with pathLength=1 that draws itself by sliding its dash offset from 1
+   to 0. When each stroke starts (--d) and how long it takes (--t) is set inline from the game's
+   timeline (src/lib/crayon-games.ts). Until its delay is up a stroke is invisible (opacity 0) —
+   a round-capped zero-length dash would otherwise show as a dot — and a negative --d starts a
+   stroke part-way, which is how a loader joins a game that is already under way. */
+.cg-stroke {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  animation: cg-draw var(--t, 300ms) cubic-bezier(0.4, 0.1, 0.3, 1) var(--d, 0ms) both;
 }
-.skeleton::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(195, 245, 58, 0.12), transparent);
-  animation: skeleton-sweep 1.6s ease-in-out infinite;
-}
-@keyframes skeleton-sweep {
+@keyframes cg-draw {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  1% {
+    opacity: 1;
+  }
   100% {
-    transform: translateX(100%);
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+/* The winner's three marks hop when the line goes through them; the stars pop up. */
+.cg-cheer,
+.cg-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.cg-cheer {
+  animation: cg-cheer var(--t, 620ms) ease-in-out var(--d, 0ms) both;
+}
+@keyframes cg-cheer {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  30% {
+    transform: scale(1.16) rotate(-4deg);
+  }
+  60% {
+    transform: scale(0.97) rotate(3deg);
+  }
+  80% {
+    transform: scale(1.07) rotate(-1deg);
+  }
+}
+.cg-pop {
+  opacity: 0;
+  animation: cg-pop var(--t, 460ms) cubic-bezier(0.2, 1.5, 0.4, 1) var(--d, 0ms) both;
+}
+@keyframes cg-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(-24deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.2) rotate(8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+/* The finished board stays up a moment, then fades before the next game starts. */
+.cg-board {
+  animation: cg-fade-out var(--t, 360ms) ease-in var(--d, 0ms) both;
+}
+@keyframes cg-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+/* "Loading…" gives way to who won. */
+.cg-cap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.cg-cap > span {
+  grid-area: 1 / 1;
+}
+.cg-cap-wait {
+  color: var(--color-ic-white);
+  animation: cg-fade-out var(--t, 200ms) ease-in var(--d, 0ms) both;
+}
+.cg-cap-result {
+  opacity: 0;
+  animation: cg-cap-in var(--t, 300ms) cubic-bezier(0.2, 1.4, 0.4, 1) var(--d, 0ms) both;
+}
+@keyframes cg-cap-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7) rotate(-3deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+.cg-dot {
+  animation: cg-dot 1.2s ease-in-out infinite;
+}
+.cg-dot:nth-of-type(2) {
+  animation-delay: 0.2s;
+}
+.cg-dot:nth-of-type(3) {
+  animation-delay: 0.4s;
+}
+@keyframes cg-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.2;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+/* A loader that has not been waiting long should not flash up: it fades in after --cg-show.
+   .cg-stage is the same thing laid over the viewport — the page's own loading state, and the
+   "navigating…" overlay (NavigationPending.tsx) — which sits under the sticky headers (z-80)
+   and never takes a click, so the page behind stays usable. */
+.cg-in {
+  opacity: 0;
+  animation: cg-fade-in 180ms ease-out var(--cg-show, 150ms) both;
+}
+.cg-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  opacity: 0;
+  animation: cg-fade-in 180ms ease-out var(--cg-show, 100ms) both;
+}
+.cg-stage-scrim {
+  background: rgba(12, 12, 13, 0.74);
+}
+/* A loader that took over from another one that was already showing: no fade-in, it is simply there. */
+.cg-now {
+  animation: none;
+  opacity: 1;
+}
+@keyframes cg-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* Less motion: one still board — the grid and every mark of the game, no ending — that stays put. */
+@media (prefers-reduced-motion: reduce) {
+  .cg-stroke {
+    animation: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  .cg-cheer,
+  .cg-pop,
+  .cg-board,
+  .cg-cap-wait {
+    animation: none;
+    opacity: 1;
+  }
+  /* (.cg-in and .cg-stage keep their delay — the blanket rule above makes their fade instant — so a
+     short wait still never flashes the board up.) */
+  .cg-finish,
+  .cg-cap-result {
+    display: none;
+  }
+  .cg-dot {
+    animation: none;
+    opacity: 0.7;
   }
 }
 

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useSearchSuggestions } from "@/lib/use-search-suggestions";
 import { formatTaka } from "@/lib/money";
+import { beginNavigationTo } from "@/lib/navigation-pending";
 
 export function SearchOverlay({
   open,
@@ -32,7 +33,9 @@ export function SearchOverlay({
 
   function submit(query: string) {
     onClose();
-    router.push(`/search?q=${encodeURIComponent(query)}`);
+    const target = `/search?q=${encodeURIComponent(query)}`;
+    beginNavigationTo(target);
+    router.push(target);
   }
 
   return (

@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { ProductCard } from "@/components/ui/ProductCard";
 import { Button } from "@/components/ui/Button";
 import { EndOfProducts } from "@/components/brand/EndOfProducts";
+import { CrayonLoader } from "@/components/ui/CrayonLoader";
 import type { ProductDisplay } from "@/lib/product-view";
 
 /** Homepage "New In" grid — starts with the server-rendered first page (20 cards, shipped with
@@ -46,9 +47,13 @@ export function NewInGrid({
       </div>
       {hasMore ? (
         <div className="mt-7 flex flex-col items-center gap-2">
-          <Button variant="ghost" onClick={loadMore} loading={pending}>
-            Load more
-          </Button>
+          {pending ? (
+            <CrayonLoader size="inline" caption="Loading more" className="min-h-[190px]" />
+          ) : (
+            <Button variant="ghost" onClick={loadMore}>
+              Load more
+            </Button>
+          )}
           {error && <p className="text-[13px] text-error">{error}</p>}
         </div>
       ) : (

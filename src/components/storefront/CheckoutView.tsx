@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { beginNavigation, beginNavigationTo } from "@/lib/navigation-pending";
 import Link from "next/link";
 import { useCart } from "@/context/cart-context";
 import { cartHasPreorder, cartHasInStock } from "@/lib/cart-types";
@@ -171,9 +172,11 @@ export function CheckoutView({
       }
       clearCart();
       if (res.redirectUrl) {
+        beginNavigation(); // off to the payment page: the shop stays on screen until it answers
         window.location.href = res.redirectUrl;
         return;
       }
+      beginNavigationTo(`/order/${res.orderNumber}`);
       router.push(`/order/${res.orderNumber}`);
     });
   }

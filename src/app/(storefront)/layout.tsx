@@ -3,6 +3,7 @@ import { Footer } from "@/components/layout/Footer";
 import { CartDrawer } from "@/components/layout/CartDrawer";
 import { ChatBubble } from "@/components/layout/ChatBubble";
 import { MarqueeTicker } from "@/components/layout/MarqueeTicker";
+import { NavigationPending } from "@/components/layout/NavigationPending";
 import { DEFAULT_HERO, type HeroData } from "@/lib/hero-defaults";
 import { DEFAULT_MARQUEE, type MarqueeData } from "@/lib/marquee-defaults";
 import { DEFAULT_FOOTER_SOCIAL, type FooterSocialData } from "@/lib/footer-defaults";
@@ -54,6 +55,7 @@ export default async function StorefrontLayout({ children }: { children: React.R
       <Footer brandName={hero.brandName} motto={hero.motto} logoImageUrl={hero.logoImageUrl} social={social} />
       <CartDrawer />
       <ChatBubble whatsappUrl={whatsappUrl} messengerUrl={messengerUrl} />
+      <NavigationPending />
     </>
   );
 }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ButtonHTMLAttributes, PointerEvent, ReactNode } from "react";
 import { useRef } from "react";
 import { Scribble } from "@/components/brand/Scribble";
+import { CrayonLoader } from "@/components/ui/CrayonLoader";
 
 type Variant = "primary" | "ghost" | "text";
 type Size = "md" | "sm";
@@ -79,7 +80,8 @@ function Content({
     <>
       {children}
       {loading ? (
-        <span aria-hidden className="inline-block h-3 w-3 animate-spin border-2 border-current border-t-transparent" />
+        // A button waiting on something plays a tiny game of Criss-Cross in place of the spinner.
+        <CrayonLoader size="mini" caption={null} />
       ) : (
         arrow && <Scribble shape="arrow" color="currentColor" className="h-[13px] w-[18px]" />
       )}
