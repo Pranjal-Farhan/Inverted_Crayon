@@ -148,7 +148,7 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
                     {stageOfStatus(o.status) && toNumber(o.advanceAmount) > 0 && (
                       <span
                         className="font-label inline-block bg-lime px-1.5 py-0.5 text-[10px] tracking-[0.6px] text-ink"
-                        title={paymentView({ status: o.status, paymentStatus: o.paymentStatus, paymentMethod: o.paymentMethod, total: toNumber(o.total), advanceAmount: toNumber(o.advanceAmount) }).line}
+                        title={paymentView({ status: o.status, paymentStatus: o.paymentStatus, paymentMethod: o.paymentMethod, recordedMethod: o.source === "RECORDED" ? o.recordedMethod : null, total: toNumber(o.total), advanceAmount: toNumber(o.advanceAmount) }).line}
                       >
                         ADVANCE {formatTaka(toNumber(o.advanceAmount))}
                       </span>

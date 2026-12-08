@@ -8,6 +8,7 @@ import {
   TEMPLATES,
   TEMPLATE_BY_KEY,
   emailTypeFor,
+  looksLikeEmail,
   renderTemplate,
   subjectIsEditable,
   type TemplateKey,
@@ -72,8 +73,6 @@ async function baseVars(): Promise<Record<string, string>> {
   const { store, origin } = await getMessageContext();
   return { storeName: store.name, storeEmail: store.email, storePhone: store.phone, siteUrl: origin };
 }
-
-const looksLikeEmail = (s: string) => /^\S+@\S+\.\S+$/.test(s);
 
 /**
  * A subject is one line: line breaks and other control characters (which a placeholder such as

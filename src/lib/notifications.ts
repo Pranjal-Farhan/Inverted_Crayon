@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { getMessageContext, sendTemplatedEmail } from "@/lib/messages";
-import type { TemplateKey } from "@/lib/message-templates";
+import { looksLikeEmail, type TemplateKey } from "@/lib/message-templates";
 import { formatDhaka, itemsList, orderVars } from "@/lib/message-vars";
 import { stageChangeTitle, type StageKey } from "@/lib/order-stages";
 import { formatTaka, toNumber } from "@/lib/money";
@@ -71,8 +71,8 @@ export async function notifyOrderPlaced(orderNumber: string) {
  * What became of the email to the customer about a change the admin made:
  * SENT — an email was written (and, if a mail service is connected, accepted by it);
  * FAILED — it was written but the mail service refused it (the outbox row says why);
- * NOT_SENT — the admin wanted it sent but nothing was written (that message is switched off, or the customer has no valid address);
- * SKIPPED — the admin chose not to email, or it is a sale recorded by hand (no customer to email).
+ * NOT_SENT — the admin wanted it sent but nothing was written (that message is switched off, or the order has no valid address — a sale recorded by hand may have none);
+ * SKIPPED — the admin chose not to email (or, for a cancellation, the sale was recorded by hand).
  */
 export type CustomerEmail = "SENT" | "FAILED" | "NOT_SENT" | "SKIPPED";
 
@@ -93,25 +93,34 @@ export const STAGE_EMAIL: Record<StageKey, TemplateKey> = {
 /**
  * An admin moved the order to another stage: tell the customer (unless the admin chose not to) and
  * the brand. `customerEmail` says what became of the customer's email (see CustomerEmail).
+ *
+ * A sale recorded by hand is emailed to its customer like any other order — when an address was typed
+ * in and the admin leaves the box ticked — but is not announced to the brand: the team made that
+ * sale themselves. `notifyBrand: false` sends the customer's email alone (used to send it again).
  */
 export async function notifyOrderStage(
   orderId: string,
   from: StageKey | null,
   to: StageKey,
   actor: AdminActor,
-  options: { emailCustomer: boolean },
+  options: { emailCustomer: boolean; notifyBrand?: boolean },
 ): Promise<{ customerEmail: CustomerEmail }> {
   const [order, ctx] = await Promise.all([loadOrder({ id: orderId }), getMessageContext()]);
-  if (!order || order.source === "RECORDED") return { customerEmail: "SKIPPED" }; // a sale recorded by hand has no customer to email and isn't announced
+  if (!order) return { customerEmail: "SKIPPED" };
+  const toCustomer = options.emailCustomer && looksLikeEmail(order.email);
+  const toBrand = order.source !== "RECORDED" && options.notifyBrand !== false;
+  if (!toCustomer && !toBrand) return { customerEmail: customerEmailOutcome(options.emailCustomer, null) };
+
   const vars = orderVars(order, ctx);
   const attachments = await receiptAttachments(order, ctx.store);
   const by = { updatedBy: actorLabel(actor), updatedAt: formatDhaka(new Date()) };
 
-  const customer = options.emailCustomer
+  const customer = toCustomer
     ? sendTemplatedEmail({ key: STAGE_EMAIL[to], to: order.email, vars, relatedOrderId: order.number, attachments })
     : Promise.resolve(null);
-  const brand =
-    to === "PAID"
+  const brand = !toBrand
+    ? Promise.resolve(null)
+    : to === "PAID"
       ? sendTemplatedEmail({ key: "ADMIN_ORDER_DELIVERED", vars: { ...vars, ...by }, relatedOrderId: order.number, attachments })
       : sendTemplatedEmail({
           key: "ADMIN_ORDER_UPDATE",
@@ -130,28 +139,38 @@ export async function notifyOrderStage(
   return { customerEmail: customerEmailOutcome(options.emailCustomer, sent) };
 }
 
-/** An admin recorded (or changed) an advance on the order: confirm it to the customer unless told not to, and tell the brand. */
+/**
+ * An admin recorded (or changed) an advance on the order: confirm it to the customer unless told not
+ * to, and tell the brand. As with a stage change, a sale recorded by hand is emailed to its customer
+ * when it has an address, but not announced to the brand.
+ */
 export async function notifyAdvanceRecorded(orderId: string, actor: AdminActor, options: { emailCustomer: boolean }): Promise<{ customerEmail: CustomerEmail }> {
   const [order, ctx] = await Promise.all([loadOrder({ id: orderId }), getMessageContext()]);
-  if (!order || order.source === "RECORDED") return { customerEmail: "SKIPPED" }; // a sale recorded by hand has no customer to email and isn't announced
+  if (!order) return { customerEmail: "SKIPPED" };
+  const toCustomer = options.emailCustomer && looksLikeEmail(order.email);
+  const toBrand = order.source !== "RECORDED";
+  if (!toCustomer && !toBrand) return { customerEmail: customerEmailOutcome(options.emailCustomer, null) };
+
   const vars = orderVars(order, ctx);
   const attachments = await receiptAttachments(order, ctx.store);
   const how = order.advanceMethod ? ` via ${METHOD_LABEL[order.advanceMethod] ?? order.advanceMethod}` : "";
 
-  const customer = options.emailCustomer
+  const customer = toCustomer
     ? sendTemplatedEmail({ key: "ORDER_ADVANCE_RECEIVED", to: order.email, vars, relatedOrderId: order.number, attachments })
     : Promise.resolve(null);
-  const brand = sendTemplatedEmail({
-    key: "ADMIN_ORDER_UPDATE",
-    vars: {
-      ...vars,
-      update: `Advance of ${formatTaka(toNumber(order.advanceAmount))} recorded${how} — balance ${vars.balanceDue}`,
-      updatedBy: actorLabel(actor),
-      updatedAt: formatDhaka(new Date()),
-    },
-    relatedOrderId: order.number,
-    attachments,
-  });
+  const brand = !toBrand
+    ? Promise.resolve(null)
+    : sendTemplatedEmail({
+        key: "ADMIN_ORDER_UPDATE",
+        vars: {
+          ...vars,
+          update: `Advance of ${formatTaka(toNumber(order.advanceAmount))} recorded${how} — balance ${vars.balanceDue}`,
+          updatedBy: actorLabel(actor),
+          updatedAt: formatDhaka(new Date()),
+        },
+        relatedOrderId: order.number,
+        attachments,
+      });
   const [sent] = await Promise.all([customer, brand]);
   return { customerEmail: customerEmailOutcome(options.emailCustomer, sent) };
 }

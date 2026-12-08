@@ -4,6 +4,7 @@ import type { $Enums } from "@/generated/prisma/client";
 import { UserError } from "@/lib/action-errors";
 import { actorLabel, notifyAdvanceRecorded, notifyOrderStage, type CustomerEmail } from "@/lib/notifications";
 import { formatTaka, toNumber } from "@/lib/money";
+import { looksLikeEmail } from "@/lib/message-templates";
 import { METHOD_LABEL } from "@/lib/finance";
 import { ADMIN_STATUS_LABEL } from "@/lib/order-status";
 import {
@@ -244,4 +245,24 @@ export async function removeAdvance(orderId: string, actor: Actor): Promise<{ re
     await tx.orderEvent.create({ data: { orderId, title: `Advance of ${formatTaka(before)} removed`, actor: actorLabel(actor), emailed: false } });
   });
   return { removed: before };
+}
+
+/**
+ * Sends the customer the email for the stage the order is at, once more — for one that never went out
+ * (it was unticked, that message was switched off, or the order had no email address then) or that
+ * failed. Nothing about the order changes and the brand is not told again; the history records it.
+ */
+export async function resendStageEmail(orderId: string, actor: Actor): Promise<{ stage: StageKey; email: CustomerEmail }> {
+  const order = await db.order.findUnique({ where: { id: orderId }, select: { status: true, email: true } });
+  if (!order) throw new UserError("That order no longer exists.");
+  const stage = stageOfStatus(order.status);
+  if (!stage) throw new UserError(`This order is ${ADMIN_STATUS_LABEL[order.status].toLowerCase()}, so there is no stage email to send.`);
+  if (!looksLikeEmail(order.email)) throw new UserError("There is no valid email address on this order, so there is nobody to email.");
+
+  const { customerEmail } = await notifyOrderStage(orderId, stage, stage, actor, { emailCustomer: true, notifyBrand: false });
+  if (customerEmail === "NOT_SENT") throw new UserError(`No email went out — the “${STAGE_BY_KEY[stage].emailTitle}” message is switched off (Content CMS → Order emails).`);
+  await db.orderEvent.create({
+    data: { orderId, title: `Email sent again: ${label(stage)}`, actor: actorLabel(actor), emailed: customerEmail === "SENT" },
+  });
+  return { stage, email: customerEmail };
 }

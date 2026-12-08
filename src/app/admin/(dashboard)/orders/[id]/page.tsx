@@ -13,6 +13,7 @@ import { loadVariantOptions } from "@/lib/variant-options";
 import { RecordedSaleAdmin } from "@/components/admin/RecordedSaleAdmin";
 import { ADMIN_STATUS_LABEL } from "@/lib/order-status";
 import { paymentView } from "@/lib/order-stages";
+import { looksLikeEmail } from "@/lib/message-templates";
 import { METHOD_LABEL } from "@/lib/finance";
 import { dhakaDay, formatDayOf, todayDhaka } from "@/lib/finance-dates";
 
@@ -52,11 +53,14 @@ export default async function AdminOrderDetailPage({ params }: Props) {
     status: order.status,
     paymentStatus: order.paymentStatus,
     paymentMethod: order.paymentMethod,
+    recordedMethod: order.source === "RECORDED" ? order.recordedMethod : null,
     total: toNumber(order.total),
     advanceAmount: toNumber(order.advanceAmount),
   });
 
   const recorded = order.source === "RECORDED";
+  // A sale recorded by hand is emailed too, when an address was typed in; without one there is nobody to write to.
+  const hasEmail = looksLikeEmail(order.email);
   const financeAdmin = recorded ? await getAdminForArea("finance") : null;
   const variantOptions = financeAdmin ? await loadVariantOptions({ includeCost: false }) : [];
   const editable = ["PENDING", "PAID", "PROCESSING", "SHIPPED", "DELIVERED"].includes(order.status);
@@ -322,14 +326,14 @@ export default async function AdminOrderDetailPage({ params }: Props) {
                     <p className="text-sm">{e.title}</p>
                     <p className="text-[12px] text-muted">
                       {formatDhaka(e.createdAt)} · {e.actor}
-                      {!recorded && (e.emailed ? <span className="text-lime"> · customer emailed ✓</span> : <span className="text-muted-2"> · customer not emailed</span>)}
+                      {hasEmail && (e.emailed ? <span className="text-lime"> · customer emailed ✓</span> : <span className="text-muted-2"> · customer not emailed</span>)}
                     </p>
                   </li>
                 ))}
               </ol>
             )}
           </Panel>
-          {!recorded && (
+          {hasEmail && (
             <Panel title="Emails to the customer" className="mt-4.5">
               {emails.length === 0 ? (
                 <p className="text-[13px] text-muted-2">None yet.</p>

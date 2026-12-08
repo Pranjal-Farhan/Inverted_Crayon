@@ -182,6 +182,8 @@ export type PaymentInput = {
   status: string;
   paymentStatus: string;
   paymentMethod: string;
+  /** For a sale recorded by hand: how it was paid (its paymentMethod is only a placeholder). */
+  recordedMethod?: string | null;
   total: number;
   advanceAmount: number;
 };
@@ -212,7 +214,8 @@ export function paymentView(o: PaymentInput): PaymentView {
   const paidInFull = !ended && (delivered || o.paymentStatus === "PAID" || (total > 0 && advance >= total));
   const balanceDue = paidInFull ? 0 : round2(total - advance);
   const hasAdvance = advance > 0;
-  const cod = o.paymentMethod === "COD";
+  // "Cash on delivery" wording is for cash; a sale recorded as bKash, bank or card is simply "pending" until the money is in.
+  const cod = o.paymentMethod === "COD" && (!o.recordedMethod || o.recordedMethod === "CASH");
 
   let line: string;
   let summary: string;

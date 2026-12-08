@@ -1,5 +1,6 @@
 import "server-only";
 import { formatTaka, toNumber } from "@/lib/money";
+import { receiptAddressLines } from "@/lib/order-address";
 import { ADMIN_STATUS_LABEL } from "@/lib/order-status";
 import { paymentView, stageOfStatus, type PaymentView } from "@/lib/order-stages";
 import type { Order, OrderItem } from "@/generated/prisma/client";
@@ -15,6 +16,21 @@ const PAYMENT_METHOD_LABEL: Record<string, string> = {
   SSLCOMMERZ: "Card / mobile banking",
 };
 
+/** How a sale recorded by hand was paid (Finance → Sales → Record a sale). */
+const RECORDED_METHOD_LABEL: Record<string, string> = {
+  CASH: "Cash",
+  BKASH: "bKash",
+  BANK: "Bank transfer",
+  CARD: "Card",
+  OTHER: "Other",
+};
+
+/** The payment method as a customer reads it — for a sale recorded by hand, how it was actually paid rather than its placeholder. */
+export function paymentMethodLabel(order: Pick<Order, "source" | "recordedMethod" | "paymentMethod">): string {
+  if (order.source === "RECORDED" && order.recordedMethod) return RECORDED_METHOD_LABEL[order.recordedMethod] ?? order.recordedMethod;
+  return PAYMENT_METHOD_LABEL[order.paymentMethod] ?? order.paymentMethod;
+}
+
 const PAYMENT_STATUS_LABEL: Record<string, string> = {
   PENDING: "Pending",
   PAID: "Paid",
@@ -28,6 +44,7 @@ export function orderPayment(order: Order): PaymentView {
     status: order.status,
     paymentStatus: order.paymentStatus,
     paymentMethod: order.paymentMethod,
+    recordedMethod: order.source === "RECORDED" ? order.recordedMethod : null,
     total: toNumber(order.total),
     advanceAmount: toNumber(order.advanceAmount),
   });
@@ -85,8 +102,9 @@ export function itemsList(items: OrderItem[]): string {
     .join("\n");
 }
 
+/** The delivery address over two lines, from the parts that are filled in (a sale recorded by hand keeps it all in one line). */
 export function shippingAddressText(order: Order): string {
-  return `${order.shippingLine1}, ${order.shippingArea}\n${order.shippingDistrict} ${order.shippingPostcode}, ${order.shippingCountry}`;
+  return receiptAddressLines(order).join("\n") || "—";
 }
 
 /** A plain-text receipt — emails here are text-only, so this is the itemised receipt that travels in the body. */
@@ -96,7 +114,7 @@ export function receiptText(order: OrderWithItems, storeName: string): string {
   const lines = [
     `RECEIPT — ${storeName}`,
     `Order #${order.number} · ${formatDhaka(order.createdAt)}`,
-    `Payment: ${PAYMENT_METHOD_LABEL[order.paymentMethod] ?? order.paymentMethod} · ${paymentStatusLabel(order)}`,
+    `Payment: ${paymentMethodLabel(order)} · ${paymentStatusLabel(order)}`,
     "",
     "ITEMS",
     itemsList(order.items),
@@ -132,7 +150,7 @@ export function orderVars(order: OrderWithItems, ctx: { origin: string; store: S
     orderNumber: order.number,
     orderDate: formatDhaka(order.createdAt),
     orderStatus: ADMIN_STATUS_LABEL[order.status],
-    paymentMethod: PAYMENT_METHOD_LABEL[order.paymentMethod] ?? order.paymentMethod,
+    paymentMethod: paymentMethodLabel(order),
     paymentStatus: paymentStatusLabel(order),
     advancePaid: pay.hasAdvance ? formatTaka(pay.advance) : "—",
     balanceDue: formatTaka(pay.balanceDue),
@@ -146,16 +164,19 @@ export function orderVars(order: OrderWithItems, ctx: { origin: string; store: S
     shippingCost: formatTaka(toNumber(order.shippingCost)),
     total: formatTaka(toNumber(order.total)),
     shippingAddress: shippingAddressText(order),
-    shippingZone: SHIPPING_ZONE_LABEL[order.shippingZone] ?? order.shippingZone,
-    location: `${order.shippingArea}, ${order.shippingDistrict}`,
+    shippingZone: order.source === "RECORDED" ? "—" : (SHIPPING_ZONE_LABEL[order.shippingZone] ?? order.shippingZone),
+    location: [order.shippingArea, order.shippingDistrict].map((p) => p.trim()).filter(Boolean).join(", ") || "—",
     preorderNote: order.isPreorder ? PREORDER_NOTE : "",
     nextSteps: order.isPreorder ? PREORDER_NOTE : "We'll email you when it ships.",
     receipt: receiptText(order, ctx.store.name),
-    orderUrl: `${ctx.origin}/order/${order.number}`,
+    // A sale recorded by hand has no page on the site (those lookups only find website orders), so its link is the shop itself.
+    orderUrl: order.source === "RECORDED" ? ctx.origin : `${ctx.origin}/order/${order.number}`,
     adminOrderUrl: `${ctx.origin}/admin/orders/${order.id}`,
     receiptUrl: `${ctx.origin}/admin/orders/${order.id}/receipt`,
     courier: order.trackingCourier ?? "—",
     trackingRef: order.trackingRef ?? "—",
+    // Only the parts there are: a sale recorded by hand can ship with no courier details at all.
+    trackingLine: [order.trackingCourier && `Courier: ${order.trackingCourier}`, order.trackingRef && `Tracking ref: ${order.trackingRef}`].filter(Boolean).join(" · "),
     customerName: order.shippingFullName,
     customerEmail: order.email,
     customerPhone: order.phone,

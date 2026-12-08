@@ -5,7 +5,7 @@ import { formatTaka, toNumber } from "@/lib/money";
 import { getStoreInfo } from "@/lib/store-settings";
 import { receiptAddressLines } from "@/lib/order-address";
 import { CUSTOMER_STATUS_SHORT } from "@/lib/order-status";
-import { orderPayment, paymentStatusLabel } from "@/lib/message-vars";
+import { orderPayment, paymentMethodLabel, paymentStatusLabel } from "@/lib/message-vars";
 import { Monogram } from "@/components/brand/Monogram";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { ReceiptToolbar } from "@/components/admin/PrintButton";
@@ -71,7 +71,7 @@ export default async function OrderReceiptPage({ params }: Props) {
             <div className="mt-1">
               <span className="text-ink/50">Payment</span>{" "}
               <span className="font-label tracking-[0.6px]">
-                {order.source === "RECORDED" ? (order.recordedMethod ?? "Recorded sale") : order.paymentMethod} · {paymentStatusLabel(order)}
+                {paymentMethodLabel(order)} · {paymentStatusLabel(order)}
               </span>
             </div>
           </div>
@@ -93,7 +93,7 @@ export default async function OrderReceiptPage({ params }: Props) {
                 {line}
               </p>
             ))}
-            <p className="text-ink/70">{SHIPPING_ZONE_LABEL[order.shippingZone] ?? order.shippingZone}</p>
+            {order.source !== "RECORDED" && <p className="text-ink/70">{SHIPPING_ZONE_LABEL[order.shippingZone] ?? order.shippingZone}</p>}
           </div>
         </div>
 

@@ -53,6 +53,7 @@ export const PLACEHOLDERS = {
   receiptUrl: "A link to the printable receipt in your admin",
   courier: "The courier the order was sent with",
   trackingRef: "The courier's tracking reference",
+  trackingLine: "The courier and tracking reference in one line — “Courier: Pathao · Tracking ref: PT-884213” (empty when there are none)",
   // customer
   customerName: "The customer's name",
   customerEmail: "The customer's email",
@@ -202,9 +203,11 @@ export const TEMPLATES: TemplateDef[] = [
     tag: "Shipped",
     when: "When an admin sets an order to Shipped (and leaves “Email the customer” ticked).",
     subject: "It's shipped",
-    defaultBody: "Order #{orderNumber} has shipped via {courier} — tracking ref {trackingRef}. We'll email you again when it's out for delivery.",
+    defaultBody: `Order #{orderNumber} has shipped. {trackingLine}
+
+We'll email you again when it's out for delivery.`,
     placeholders: [
-      "orderNumber", "courier", "trackingRef", "items", "itemsSummary", "total", "paymentMethod", "paymentStatus",
+      "orderNumber", "courier", "trackingRef", "trackingLine", "items", "itemsSummary", "total", "paymentMethod", "paymentStatus",
       "shippingAddress", "orderUrl", "customerName", ...PAYMENT, ...STORE,
     ],
   },
@@ -219,9 +222,9 @@ export const TEMPLATES: TemplateDef[] = [
 
 {paymentSummary}
 
-Courier: {courier} · tracking ref {trackingRef}`,
+{trackingLine}`,
     placeholders: [
-      "orderNumber", "courier", "trackingRef", "items", "itemsSummary", "total", "paymentMethod", "paymentStatus",
+      "orderNumber", "courier", "trackingRef", "trackingLine", "items", "itemsSummary", "total", "paymentMethod", "paymentStatus",
       "shippingAddress", "orderUrl", "customerName", ...PAYMENT, ...STORE,
     ],
   },
@@ -508,6 +511,9 @@ export function emailTypeFor(key: TemplateKey): string {
   return key;
 }
 
+/** Does this look like an email address someone could be written to? (The same test the sender uses.) */
+export const looksLikeEmail = (s: string): boolean => /^\S+@\S+\.\S+$/.test(s);
+
 /** Replaces {placeholders} with values; anything unknown is left exactly as written. */
 export function renderTemplate(text: string, vars: Record<string, string>): string {
   return text.replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? vars[name] : match));
@@ -556,6 +562,7 @@ export const SAMPLE_VALUES: Record<PlaceholderName, string> = {
   receiptUrl: "https://invertedcrayon.com/admin/orders/clx1abc23/receipt",
   courier: "Pathao",
   trackingRef: "PT-884213",
+  trackingLine: "Courier: Pathao · Tracking ref: PT-884213",
   customerName: "Rex O.",
   customerEmail: "rex@example.com",
   customerPhone: "+880 1711-000000",

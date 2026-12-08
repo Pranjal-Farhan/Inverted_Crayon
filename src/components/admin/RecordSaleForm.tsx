@@ -119,7 +119,7 @@ export function RecordSaleForm({
         <Field label="PHONE">
           <input name="customerPhone" maxLength={40} defaultValue={initial?.customerPhone} placeholder="01XXXXXXXXX" className={inputCls} />
         </Field>
-        <Field label="EMAIL (OPTIONAL)">
+        <Field label="EMAIL (OPTIONAL — ORDER UPDATES ARE EMAILED HERE)">
           <input name="customerEmail" type="email" maxLength={160} defaultValue={initial?.customerEmail} className={inputCls} />
         </Field>
         <Field label="ADDRESS (OPTIONAL)" className="sm:col-span-2 desktop:col-span-4">

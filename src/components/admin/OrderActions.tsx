@@ -10,14 +10,17 @@ import {
   refundOrder,
   cancelOrder,
   updateOrderNotes,
+  resendOrderStageEmail,
 } from "@/actions/admin-orders";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { METHOD_OPTIONS } from "@/components/admin/finance/ui";
 import { attempt } from "@/lib/attempt";
 import { formatTaka } from "@/lib/money";
+import { looksLikeEmail } from "@/lib/message-templates";
 import { ORDER_STAGES, STAGE_BY_KEY, advanceProblem, stageIndex, stageOfStatus, type StageKey } from "@/lib/order-stages";
 
-type Ask = { title: string; text: string; label: string; run: () => Promise<{ ok: boolean; error: string }> };
+type AskResult = { ok: boolean; error: string; email?: string };
+type Ask = { title: string; text: string; label: string; run: () => Promise<AskResult>; done?: (r: AskResult) => void };
 
 export type AdvanceInfo = {
   amount: number;
@@ -30,8 +33,7 @@ export type AdvanceInfo = {
 const METHOD_LABEL = Object.fromEntries(METHOD_OPTIONS) as Record<string, string>;
 
 /** What to tell the admin about the email to the customer — in words, whatever became of it. */
-function emailSentence(email: string | undefined, recorded: boolean): string {
-  if (recorded) return "";
+function emailSentence(email: string | undefined, canEmail: boolean): string {
   switch (email) {
     case "SENT":
       return " The customer was emailed.";
@@ -40,7 +42,19 @@ function emailSentence(email: string | undefined, recorded: boolean): string {
     case "NOT_SENT":
       return " No email went out — that message is switched off, or the customer has no valid email address.";
     default:
-      return " The customer was not emailed.";
+      return canEmail ? " The customer was not emailed." : " No email went out — there is no email address on this order.";
+  }
+}
+
+/** What to tell the admin after "Email the customer about this stage again". */
+function resendSentence(email: string | undefined, title: string): string {
+  switch (email) {
+    case "SENT":
+      return `The “${title}” email was sent again.`;
+    case "FAILED":
+      return `The “${title}” email could not be sent — see “Emails to the customer” below for why.`;
+    default:
+      return `The “${title}” email was not sent.`;
   }
 }
 
@@ -74,7 +88,7 @@ export function OrderActions({
   orderId: string;
   status: string;
   notes: string;
-  /** A sale recorded by hand can be Shipped without a tracking reference, and has no customer to email. */
+  /** A sale recorded by hand can be Shipped without a tracking reference; it is emailed too, but only if an address was typed in. */
   source?: "ONLINE" | "RECORDED";
   courier: string | null;
   trackingRef: string | null;
@@ -94,6 +108,8 @@ export function OrderActions({
   const [ask, setAsk] = useState<Ask | null>(null);
 
   const recorded = source === "RECORDED";
+  // Without an email address (a recorded sale may have none) there is nobody to write to.
+  const canEmail = looksLikeEmail(customerEmail);
   const current = stageOfStatus(status);
 
   // The stage being chosen, and what goes with it.
@@ -137,10 +153,10 @@ export function OrderActions({
     if (!selected) return;
     const target = selected;
     run(
-      () => setOrderStage(orderId, target, { courier, trackingRef: ref, emailCustomer: !recorded && emailCustomer }),
+      () => setOrderStage(orderId, target, { courier, trackingRef: ref, emailCustomer: canEmail && emailCustomer }),
       (r) => {
         setSelected(null);
-        setNotice(`Moved to ${STAGE_BY_KEY[target].label}.${emailSentence(r.email, recorded)}`);
+        setNotice(`Moved to ${STAGE_BY_KEY[target].label}.${emailSentence(r.email, canEmail)}`);
       },
     );
   }
@@ -161,10 +177,10 @@ export function OrderActions({
   function saveAdvance() {
     if (advProblem) return setError(advProblem);
     run(
-      () => recordOrderAdvance(orderId, { amount: advAmountNumber, method: advMethod, note: advNote, emailCustomer: !recorded && advEmail }),
+      () => recordOrderAdvance(orderId, { amount: advAmountNumber, method: advMethod, note: advNote, emailCustomer: canEmail && advEmail }),
       (r) => {
         setAdvOpen(false);
-        setNotice(`Advance of ${formatTaka(advAmountNumber)} saved.${emailSentence(r.email, recorded)}`);
+        setNotice(`Advance of ${formatTaka(advAmountNumber)} saved.${emailSentence(r.email, canEmail)}`);
       },
     );
   }
@@ -207,7 +223,28 @@ export function OrderActions({
           </div>
           {selected === null && (
             <p className="mt-1.5 text-[12px] text-muted-2">
-              Pick the stage this order is at — any of them, forwards or back.{recorded ? "" : " The customer is emailed about each change."}
+              Pick the stage this order is at — any of them, forwards or back.{canEmail ? " The customer is emailed about each change." : " There is no email address on this order, so nothing is emailed."}
+              {canEmail && (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() =>
+                      setAsk({
+                        title: "Email the customer again?",
+                        text: `This sends the “${STAGE_BY_KEY[current].emailTitle}” email to ${customerEmail} now. Nothing about the order changes, and the team isn't emailed again.`,
+                        label: "Yes, send it",
+                        run: () => resendOrderStageEmail(orderId),
+                        done: (r) => setNotice(resendSentence(r.email, STAGE_BY_KEY[current].emailTitle)),
+                      })
+                    }
+                    className="text-cyan underline hover:text-paper disabled:opacity-50"
+                  >
+                    Email the customer about this stage again
+                  </button>
+                </>
+              )}
             </p>
           )}
 
@@ -244,7 +281,13 @@ export function OrderActions({
                 </div>
               )}
 
-              {!recorded && (
+              {!canEmail && (
+                <p className="mt-3 text-[12px] text-muted">
+                  There is no email address on this order, so the customer can&apos;t be emailed about this.
+                  {recorded ? " Add one under “Edit this sale” below if you want them to get updates." : ""}
+                </p>
+              )}
+              {canEmail && (
                 <div className="mt-3">
                   <label className="flex items-start gap-2 text-sm">
                     <input type="checkbox" checked={emailCustomer} onChange={(e) => setEmailCustomer(e.target.checked)} className="mt-1 accent-lime" />
@@ -369,7 +412,7 @@ export function OrderActions({
               </div>
               {advAmount.trim() !== "" && advProblem && <p className="mt-1.5 text-[12px] text-error">{advProblem}</p>}
               {!advProblem && <p className="mt-1.5 text-[12px] text-muted">Balance left to pay on delivery: {formatTaka(Math.max(total - advAmountNumber, 0))}</p>}
-              {!recorded && (
+              {canEmail && (
                 <label className="mt-2.5 flex items-start gap-2 text-sm">
                   <input type="checkbox" checked={advEmail} onChange={(e) => setAdvEmail(e.target.checked)} className="mt-1 accent-lime" />
                   <span>
@@ -484,7 +527,7 @@ export function OrderActions({
         cancelLabel="No, go back"
         busy={pending}
         onCancel={() => setAsk(null)}
-        onConfirm={() => ask && run(ask.run)}
+        onConfirm={() => ask && run(ask.run, ask.done)}
       >
         <p>{ask?.text}</p>
       </ConfirmDialog>

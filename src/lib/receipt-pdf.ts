@@ -5,7 +5,7 @@ import PDFDocument from "pdfkit";
 import { formatTaka, toNumber } from "@/lib/money";
 import { receiptAddressLines } from "@/lib/order-address";
 import { CUSTOMER_STATUS_SHORT } from "@/lib/order-status";
-import { orderPayment, paymentStatusLabel } from "@/lib/message-vars";
+import { orderPayment, paymentMethodLabel, paymentStatusLabel } from "@/lib/message-vars";
 import type { Order, OrderItem } from "@/generated/prisma/client";
 import type { StoreInfo } from "@/lib/store-settings";
 
@@ -42,11 +42,6 @@ function loadFonts(): FontSet {
 }
 
 const SHIPPING_ZONE_LABEL: Record<string, string> = { INSIDE_DHAKA: "Inside Dhaka", OUTSIDE_DHAKA: "Outside Dhaka" };
-const PAYMENT_LABEL: Record<string, string> = {
-  COD: "Cash on delivery",
-  BKASH: "bKash",
-  SSLCOMMERZ: "Card / mobile banking",
-};
 
 function issuedAt(date: Date): string {
   return date.toLocaleString("en-GB", {
@@ -212,7 +207,7 @@ export function buildReceiptPdf(order: ReceiptOrder, store: StoreInfo): Promise<
   const metaRows: [string, string][] = [
     ["Issued", issuedAt(order.createdAt)],
     ["Order status", CUSTOMER_STATUS_SHORT[order.status]],
-    ["Payment", `${PAYMENT_LABEL[order.paymentMethod] ?? order.paymentMethod} · ${paymentStatusLabel(order)}`],
+    ["Payment", `${paymentMethodLabel(order)} · ${paymentStatusLabel(order)}`],
   ];
   let my = y + 2;
   for (const [label, value] of metaRows) {
@@ -239,7 +234,8 @@ export function buildReceiptPdf(order: ReceiptOrder, store: StoreInfo): Promise<
   for (const line of receiptAddressLines(order)) {
     ry = p.paragraph(line, rightColX, ry, colWidth, { size: 9.5, color: MUTED });
   }
-  ry = p.paragraph(SHIPPING_ZONE_LABEL[order.shippingZone] ?? order.shippingZone, rightColX, ry, colWidth, { size: 9.5, color: MUTED });
+  // (A sale recorded by hand has no delivery zone — its zone is only a placeholder.)
+  if (order.source !== "RECORDED") ry = p.paragraph(SHIPPING_ZONE_LABEL[order.shippingZone] ?? order.shippingZone, rightColX, ry, colWidth, { size: 9.5, color: MUTED });
   y = Math.max(ly, ry) + 6;
   rule(y);
 

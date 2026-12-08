@@ -7,7 +7,7 @@ import { requireAdminArea } from "@/lib/admin-guard";
 import { actorLabel, notifyOrderCancelled, notifyOrderUpdated, type CustomerEmail } from "@/lib/notifications";
 import { CANCELLABLE_STATUSES } from "@/lib/order-status";
 import { ORDER_STAGES, type StageKey } from "@/lib/order-stages";
-import { changeOrderStage, markEventEmailed, recordAdvance, removeAdvance } from "@/lib/order-flow";
+import { changeOrderStage, markEventEmailed, recordAdvance, removeAdvance, resendStageEmail } from "@/lib/order-flow";
 import { formatTaka } from "@/lib/money";
 import { afterStockChanged, changeStock, type StockChange } from "@/lib/stock";
 import { fail, guarded, OK, UserError, type Result } from "@/lib/action-errors";
@@ -56,6 +56,16 @@ export async function setOrderStage(
     });
     refresh(orderId);
     return { ok: true, error: "", email: change.email, to: change.to };
+  });
+}
+
+/** Emails the customer the message for the stage the order is at, again (for one that never went out, or failed). Nothing else changes. */
+export async function resendOrderStageEmail(orderId: string): Promise<Result & { email?: CustomerEmail }> {
+  return guarded("resendOrderStageEmail", async () => {
+    const admin = await requireAdmin();
+    const done = await resendStageEmail(orderId, admin);
+    refresh(orderId);
+    return { ok: true, error: "", email: done.email };
   });
 }
 
