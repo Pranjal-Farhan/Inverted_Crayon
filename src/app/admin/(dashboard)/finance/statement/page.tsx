@@ -68,7 +68,7 @@ export default async function FinanceStatementPage({ searchParams }: Props) {
       </div>
 
       <p className="mb-4 text-[13px] text-muted">
-        This is the statement exactly as it prints: open it in its own tab and choose <strong>Print → Save as PDF</strong>. Sales are counted once delivered (or paid in advance); the Buying Cost, Expenses and Profit follow the same rules as the Overview.
+        This is the statement exactly as it prints: open it in its own tab and choose <strong>Print → Save as PDF</strong>. Sales are counted once Paid (or paid in full up front); the Buying Cost, Expenses and Profit follow the same rules as the Overview.
       </p>
 
       <div className="overflow-x-auto bg-[#e9e9e9] p-3 desktop:p-6">

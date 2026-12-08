@@ -6,6 +6,7 @@ import { formatTaka, toNumber } from "@/lib/money";
 import { OrderTimeline } from "@/components/storefront/OrderTimeline";
 import { Button } from "@/components/ui/Button";
 import { CANCELLABLE_STATUSES, parseVariantLabel } from "@/lib/order-status";
+import { paymentView } from "@/lib/order-stages";
 import { CancellationRequest } from "@/components/storefront/CancellationRequest";
 import { formatDhaka } from "@/lib/message-vars";
 
@@ -24,7 +25,7 @@ export default async function AccountOrderDetailPage({ params }: Props) {
   return (
     <div>
       <p className="mb-3.5 text-sm text-muted">Order #{order.number}</p>
-      <OrderTimeline status={order.status} />
+      <OrderTimeline status={order.status} payment={paymentView({ status: order.status, paymentStatus: order.paymentStatus, paymentMethod: order.paymentMethod, total: toNumber(order.total), advanceAmount: toNumber(order.advanceAmount) })} />
       <div className="mt-5">
         {order.items.map((item) => {
           const { size, color } = parseVariantLabel(item.variantLabelSnapshot);

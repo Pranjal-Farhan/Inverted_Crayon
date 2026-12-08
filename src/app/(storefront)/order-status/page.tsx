@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { formatTaka, toNumber } from "@/lib/money";
 import { OrderTimeline } from "@/components/storefront/OrderTimeline";
 import { parseVariantLabel } from "@/lib/order-status";
+import { paymentView } from "@/lib/order-stages";
 import { RATE_LIMITED_MESSAGE, RATE_LIMITS, consumeRateLimitForClient } from "@/lib/rate-limit";
 
 export const metadata: Metadata = { title: "Order status" };
@@ -45,7 +46,7 @@ export default async function OrderStatusPage({ searchParams }: Props) {
       {order ? (
         <div className="mt-4">
           <p className="crumb mb-3.5">Order #{order.number}</p>
-          <OrderTimeline status={order.status} />
+          <OrderTimeline status={order.status} payment={paymentView({ status: order.status, paymentStatus: order.paymentStatus, paymentMethod: order.paymentMethod, total: toNumber(order.total), advanceAmount: toNumber(order.advanceAmount) })} />
 
           <div className="mt-5">
             {order.items.map((item) => {

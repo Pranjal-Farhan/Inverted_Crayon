@@ -4,6 +4,8 @@ import path from "node:path";
 import PDFDocument from "pdfkit";
 import { formatTaka, toNumber } from "@/lib/money";
 import { receiptAddressLines } from "@/lib/order-address";
+import { CUSTOMER_STATUS_SHORT } from "@/lib/order-status";
+import { orderPayment, paymentStatusLabel } from "@/lib/message-vars";
 import type { Order, OrderItem } from "@/generated/prisma/client";
 import type { StoreInfo } from "@/lib/store-settings";
 
@@ -45,8 +47,6 @@ const PAYMENT_LABEL: Record<string, string> = {
   BKASH: "bKash",
   SSLCOMMERZ: "Card / mobile banking",
 };
-
-const titleCase = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, " ");
 
 function issuedAt(date: Date): string {
   return date.toLocaleString("en-GB", {
@@ -211,8 +211,8 @@ export function buildReceiptPdf(order: ReceiptOrder, store: StoreInfo): Promise<
   p.text(`Order #${order.number}`, left, y + 30, { size: 10, color: MUTED });
   const metaRows: [string, string][] = [
     ["Issued", issuedAt(order.createdAt)],
-    ["Order status", titleCase(order.status)],
-    ["Payment", `${PAYMENT_LABEL[order.paymentMethod] ?? order.paymentMethod} · ${titleCase(order.paymentStatus)}`],
+    ["Order status", CUSTOMER_STATUS_SHORT[order.status]],
+    ["Payment", `${PAYMENT_LABEL[order.paymentMethod] ?? order.paymentMethod} · ${paymentStatusLabel(order)}`],
   ];
   let my = y + 2;
   for (const [label, value] of metaRows) {
@@ -295,7 +295,8 @@ export function buildReceiptPdf(order: ReceiptOrder, store: StoreInfo): Promise<
     ]);
   }
   totalsRows.push(["Shipping", formatTaka(toNumber(order.shippingCost)), false]);
-  const blockHeight = totalsRows.length * 17 + 34 + (order.isPreorder ? 34 : 0) + 90;
+  const pay = orderPayment(order);
+  const blockHeight = totalsRows.length * 17 + 34 + (order.isPreorder ? 34 : 0) + 90 + (pay.hasAdvance ? 20 : 0) + (pay.paidInFull || pay.hasAdvance ? 24 : 0);
   if (y + blockHeight > bottomLimit) {
     doc.addPage();
     y = PAGE_MARGIN;
@@ -312,6 +313,20 @@ export function buildReceiptPdf(order: ReceiptOrder, store: StoreInfo): Promise<
   p.text("TOTAL", tLeft, y, { size: 13, bold: true, spacing: 0.8 });
   p.text(formatTaka(toNumber(order.total)), right, y - 1, { size: 15, bold: true, align: "right" });
   y += 26;
+  // What has been paid: an advance, then either "paid in full" or what is still due on delivery.
+  if (pay.hasAdvance) {
+    p.text(`Advance paid${order.advancePaidAt ? ` · ${order.advancePaidAt.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })}` : ""}`, tLeft, y, { size: 10, color: MUTED });
+    p.text(`-${formatTaka(pay.advance)}`, right, y, { size: 10, align: "right" });
+    y += 17;
+  }
+  if (pay.paidInFull) {
+    p.text("PAID IN FULL", tLeft, y, { size: 10, bold: true, spacing: 0.6 });
+    y += 20;
+  } else if (pay.hasAdvance) {
+    p.text("BALANCE DUE ON DELIVERY", tLeft, y, { size: 10, bold: true, spacing: 0.4 });
+    p.text(formatTaka(pay.balanceDue), right, y, { size: 11, bold: true, align: "right" });
+    y += 20;
+  }
   if (order.isPreorder) {
     doc.moveTo(tLeft, y - 4).lineTo(right, y - 4).lineWidth(0.6).dash(2, { space: 2 }).strokeColor(LINE).stroke().undash();
     y = p.paragraph("Preorder Now and Our Sales Agent Will Reach Out.", tLeft, y + 2, 230, { size: 9.5, color: MUTED });

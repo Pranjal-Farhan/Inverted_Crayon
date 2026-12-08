@@ -71,7 +71,7 @@ export function StatementDocument({ m }: { m: StatementModel }) {
           ["Date issued", formatDayOf(m.generatedAt)],
           ["Currency", "Bangladeshi Taka (BDT, ৳)"],
           ["Prepared by", `${m.preparedBy.name} (${m.preparedBy.role})`],
-          ["Basis", "Sales counted when delivered or paid in advance"],
+          ["Basis", "Sales counted when Paid (delivered, money in) or paid in full up front"],
         ].map(([k, v]) => (
           <div key={k} className="flex gap-2">
             <dt className="w-[92px] shrink-0 text-[#555]">{k}</dt>
@@ -279,7 +279,7 @@ export function StatementDocument({ m }: { m: StatementModel }) {
       <Heading>Notes to the statement</Heading>
       <ol className="list-decimal space-y-1.5 pl-5 text-[10px] text-[#222]">
         <li>
-          <strong>Basis of preparation.</strong> Every order — from the website or recorded by hand — is a sale. It is counted in Total Sales once it is <em>Delivered</em>, or has been paid in advance, and has not since been cancelled, refunded or returned; it is dated by its delivery date (or placing date when paid up front), in Bangladesh time. Total Sales is the order total: products after discounts plus delivery charged.
+          <strong>Basis of preparation.</strong> Every order — from the website or recorded by hand — is a sale. It is counted in Total Sales once it is <em>Paid</em> (delivered, with the money in), or has been paid in full up front, and has not since been cancelled, refunded or returned; it is dated by its delivery date (or placing date when paid up front), in Bangladesh time. Total Sales is the order total: products after discounts plus delivery charged.
         </li>
         <li>
           <strong>Buying Cost</strong> is the purchase cost recorded on each product, multiplied by the units sold on counted sales.
@@ -293,7 +293,7 @@ export function StatementDocument({ m }: { m: StatementModel }) {
         </li>
         {m.pending.count > 0 && (
           <li>
-            <strong>Not yet counted.</strong> {m.pending.count} order{m.pending.count === 1 ? "" : "s"} placed in this period, worth ৳ {fmt(m.pending.amount)}, {m.pending.count === 1 ? "is" : "are"} still Not Cleared Yet or Sent For Delivery and not paid in advance; {m.pending.count === 1 ? "it becomes" : "they become"} sales when delivered.
+            <strong>Not yet counted.</strong> {m.pending.count} order{m.pending.count === 1 ? "" : "s"} placed in this period, worth ৳ {fmt(m.pending.amount)}, {m.pending.count === 1 ? "is" : "are"} still Placed, Shipped or Out for delivery and not paid in full up front; {m.pending.count === 1 ? "it becomes" : "they become"} sales when Paid.
           </li>
         )}
         {m.removedCount > 0 && (

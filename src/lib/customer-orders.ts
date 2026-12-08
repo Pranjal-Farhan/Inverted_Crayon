@@ -1,9 +1,9 @@
 /**
  * How the admin's Customers section sorts a person's orders: CURRENT = still in motion (placed,
- * paid, being prepared, or out for delivery); PAST = finished one way or another (delivered,
- * cancelled, refunded, returned). Client-safe — pure functions only.
+ * shipped, or out for delivery); PAST = finished one way or another (Paid, cancelled, refunded,
+ * returned). Client-safe — pure functions only.
  */
-export const CURRENT_STATUSES: readonly string[] = ["PENDING", "PAID", "PROCESSING", "SHIPPED"];
+export const CURRENT_STATUSES: readonly string[] = ["PENDING", "PAID", "PROCESSING", "SHIPPED", "OUT_FOR_DELIVERY"];
 
 export const isCurrentOrder = (status: string) => CURRENT_STATUSES.includes(status);
 

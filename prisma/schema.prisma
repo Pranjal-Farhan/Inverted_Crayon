@@ -34,11 +34,16 @@ enum TagType {
   BESTSELLER
 }
 
+// What the admin sees as the order's STAGE (src/lib/order-stages.ts): Placed = PENDING (and the older
+// PAID / PROCESSING), Shipped = SHIPPED, Out for delivery = OUT_FOR_DELIVERY, Paid = DELIVERED (the
+// order is delivered and the money is in — the point a sale counts in Finance). CANCELLED, REFUNDED
+// and RETURNED are the endings that are not a sale.
 enum OrderStatus {
   PENDING
   PAID
   PROCESSING
   SHIPPED
+  OUT_FOR_DELIVERY
   DELIVERED
   CANCELLED
   REFUNDED
@@ -350,6 +355,13 @@ model Order {
   balanceDue       Decimal @default(0) @db.Decimal(10, 2)
   balanceCollected Boolean @default(false)
 
+  // An advance the customer paid before delivery, typed in from the order's page ("Record advance").
+  // The amount itself lives in advanceAmount (and balanceDue is what is left to pay on delivery);
+  // these say when it came in, how, and any reference (a bKash transaction id, say).
+  advancePaidAt DateTime?
+  advanceMethod FinanceMethod?
+  advanceNote   String?
+
   shippingZone     ShippingZone
   shippingFullName String
   shippingPhone    String
@@ -396,6 +408,7 @@ model Order {
   items            OrderItem[]
   returns          ReturnRequest[]
   couponRedemption DiscountRedemption?
+  events           OrderEvent[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -403,6 +416,24 @@ model Order {
   @@index([email])
   @@index([status])
   @@index([source])
+}
+
+// What happened to an order after it was placed — every stage change and advance payment, with who
+// did it and whether the customer was emailed. Shown on the order's page in the admin; the
+// storefront never reads it. Deleted with the order.
+model OrderEvent {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  // In words, as shown on the page: "Stage: Shipped → Out for delivery", "Advance of ৳500 recorded".
+  title     String
+  // Who did it, e.g. "Mitu (Staff)".
+  actor     String
+  // True when an email about it went to the customer.
+  emailed   Boolean  @default(false)
+
+  @@index([orderId, createdAt])
 }
 
 model OrderItem {
@@ -695,6 +726,11 @@ enum EmailType {
   ADMIN_ORDER_DELIVERED
   ADMIN_RETURN_REQUEST
   ADMIN_NOTIFY_ME
+  // More emails to customers, one per order stage after "shipped" plus the advance receipt (added
+  // later, so Postgres keeps them after the rows above).
+  ORDER_OUT_FOR_DELIVERY
+  ORDER_PAID
+  ORDER_ADVANCE_RECEIVED
 }
 
 // What became of an email once the outbox row was written: LOGGED = recorded only (no provider is

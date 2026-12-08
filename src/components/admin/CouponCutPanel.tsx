@@ -53,7 +53,7 @@ export function CouponCutPanel(props: Props) {
         <Figure label="CUT EARNED" note="on counted orders">
           {formatTakaPrecise(totals.cutEarned)}
         </Figure>
-        <Figure label="WAITING" note="added once those orders are delivered">
+        <Figure label="WAITING" note="added once those orders are Paid">
           <span className="text-yellow">{formatTakaPrecise(totals.cutWaiting)}</span>
         </Figure>
         <Figure label="PAID SO FAR" note={`${props.payouts.length} ${props.payouts.length === 1 ? "payment" : "payments"}`}>

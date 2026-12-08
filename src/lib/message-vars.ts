@@ -1,6 +1,7 @@
 import "server-only";
 import { formatTaka, toNumber } from "@/lib/money";
 import { ADMIN_STATUS_LABEL } from "@/lib/order-status";
+import { paymentView, stageOfStatus, type PaymentView } from "@/lib/order-stages";
 import type { Order, OrderItem } from "@/generated/prisma/client";
 import type { StoreInfo } from "@/lib/store-settings";
 
@@ -20,6 +21,25 @@ const PAYMENT_STATUS_LABEL: Record<string, string> = {
   FAILED: "Failed",
   REFUNDED: "Refunded",
 };
+
+/** What has been paid, worked out from the order (see paymentView) — the same answer the pages and receipts give. */
+export function orderPayment(order: Order): PaymentView {
+  return paymentView({
+    status: order.status,
+    paymentStatus: order.paymentStatus,
+    paymentMethod: order.paymentMethod,
+    total: toNumber(order.total),
+    advanceAmount: toNumber(order.advanceAmount),
+  });
+}
+
+/** "Paid" once everything is covered (delivered, or paid in full up front), "Advance paid" with an advance, else the stored state. */
+export function paymentStatusLabel(order: Order): string {
+  const pay = orderPayment(order);
+  if (pay.paidInFull) return "Paid";
+  if (pay.hasAdvance && stageOfStatus(order.status) !== null) return "Advance paid";
+  return PAYMENT_STATUS_LABEL[order.paymentStatus] ?? order.paymentStatus;
+}
 
 const SHIPPING_ZONE_LABEL: Record<string, string> = {
   INSIDE_DHAKA: "Inside Dhaka",
@@ -76,7 +96,7 @@ export function receiptText(order: OrderWithItems, storeName: string): string {
   const lines = [
     `RECEIPT — ${storeName}`,
     `Order #${order.number} · ${formatDhaka(order.createdAt)}`,
-    `Payment: ${PAYMENT_METHOD_LABEL[order.paymentMethod] ?? order.paymentMethod} · ${PAYMENT_STATUS_LABEL[order.paymentStatus] ?? order.paymentStatus}`,
+    `Payment: ${PAYMENT_METHOD_LABEL[order.paymentMethod] ?? order.paymentMethod} · ${paymentStatusLabel(order)}`,
     "",
     "ITEMS",
     itemsList(order.items),
@@ -92,6 +112,14 @@ export function receiptText(order: OrderWithItems, storeName: string): string {
     `Shipping (${SHIPPING_ZONE_LABEL[order.shippingZone] ?? order.shippingZone}): ${shipping === 0 ? "Free" : formatTaka(shipping)}`,
     `TOTAL: ${formatTaka(toNumber(order.total))}`,
   );
+  // An advance shows what has come in and what is left; a paid order says so. (An unpaid order with
+  // no advance stays as it was — its Payment line above already says it is due on delivery.)
+  const pay = orderPayment(order);
+  if (pay.hasAdvance) {
+    lines.push(`Advance paid: ${formatTaka(pay.advance)}${order.advancePaidAt ? ` (${formatDhaka(order.advancePaidAt)})` : ""}`);
+  }
+  if (pay.paidInFull) lines.push("PAID IN FULL");
+  else if (pay.hasAdvance) lines.push(`BALANCE DUE ON DELIVERY: ${formatTaka(pay.balanceDue)}`);
   if (order.isPreorder) lines.push("", PREORDER_NOTE);
   return lines.join("\n");
 }
@@ -99,12 +127,17 @@ export function receiptText(order: OrderWithItems, storeName: string): string {
 /** Everything an order-related template can refer to. Extra keys are harmless — each template only
  * uses (and the editor only allows) the placeholders it declares. */
 export function orderVars(order: OrderWithItems, ctx: { origin: string; store: StoreInfo }): Record<string, string> {
+  const pay = orderPayment(order);
   return {
     orderNumber: order.number,
     orderDate: formatDhaka(order.createdAt),
     orderStatus: ADMIN_STATUS_LABEL[order.status],
     paymentMethod: PAYMENT_METHOD_LABEL[order.paymentMethod] ?? order.paymentMethod,
-    paymentStatus: PAYMENT_STATUS_LABEL[order.paymentStatus] ?? order.paymentStatus,
+    paymentStatus: paymentStatusLabel(order),
+    advancePaid: pay.hasAdvance ? formatTaka(pay.advance) : "—",
+    balanceDue: formatTaka(pay.balanceDue),
+    paymentSummary: pay.summary,
+    advanceDate: order.advancePaidAt ? formatDhaka(order.advancePaidAt) : "—",
     items: itemsList(order.items),
     itemsSummary: summarizeItems(order.items),
     subtotal: formatTaka(toNumber(order.subtotal)),

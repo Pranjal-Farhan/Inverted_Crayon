@@ -150,7 +150,7 @@ export default async function CouponDetailPage({ params, searchParams }: Props) 
         )}
       </div>
       <p className="mt-2 text-[12px] text-muted-2">
-        <strong className="font-medium text-muted">Counted</strong> = delivered, or paid in advance. <strong className="font-medium text-muted">Waiting</strong> = placed, still on its way.{" "}
+        <strong className="font-medium text-muted">Counted</strong> = Paid, or paid in full up front. <strong className="font-medium text-muted">Waiting</strong> = placed, shipped or out for delivery.{" "}
         <strong className="font-medium text-muted">Not counted</strong> = cancelled, refunded, returned, or left out of the finance reports — the sale didn&apos;t happen, so neither the discount nor a cut is counted.
       </p>
 

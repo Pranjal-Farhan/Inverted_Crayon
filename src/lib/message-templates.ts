@@ -8,10 +8,12 @@
  *   CUSTOMER emails  → to the customer
  *   BRAND emails     → to the official address (Settings → Store → email): what the team is told
  *
- * Only the BODY of a message is editable (that's what the admin asked for). Subjects are fixed
- * here — brand-email subjects carry placeholders so the inbox stays scannable ("New order #IC-… —
- * ৳2,150"). A body can use any of its own `placeholders`, written {like_this}; the save action
- * rejects anything else so a typo can't silently ship as literal "{ordernumber}" text.
+ * The BODY of every message is editable. Subjects are fixed here — brand-email subjects carry
+ * placeholders so the inbox stays scannable ("New order #IC-… — ৳2,150") — except for the order
+ * emails to customers (ORDER_EMAIL_KEYS below), whose subject can be changed too, from Content CMS →
+ * Order emails or from the Templates page. A body or subject can use any of its own `placeholders`,
+ * written {like_this}; the save action rejects anything else so a typo can't silently ship as
+ * literal "{ordernumber}" text.
  */
 
 export type MessageAudience = "CUSTOMER" | "BRAND";
@@ -26,7 +28,7 @@ export const PLACEHOLDERS = {
   // order
   orderNumber: "The order number, e.g. IC-20261015-123456",
   orderDate: "When the order was placed (Dhaka time)",
-  orderStatus: "The order's current status",
+  orderStatus: "The stage the order is at now — Placed, Shipped, Out for delivery or Paid",
   paymentMethod: "Cash on delivery, bKash, or card / mobile banking",
   paymentStatus: "Whether it's been paid",
   items: "The items, one per line, with size/colour, quantity and price",
@@ -41,7 +43,11 @@ export const PLACEHOLDERS = {
   location: "Area and district, e.g. Dhanmondi, Dhaka",
   preorderNote: "The preorder line (empty for ordinary orders)",
   nextSteps: "What happens next — 'we'll email you when it ships', or the preorder line",
-  receipt: "A full text receipt: items, discount, delivery, total and payment",
+  receipt: "A full text receipt: items, discount, delivery, total, any advance and payment",
+  advancePaid: "The advance the customer has paid (— if none)",
+  balanceDue: "What is still left to pay on delivery (৳0 once everything is paid)",
+  paymentSummary: "One sentence on what has been paid and what is left — it follows the order (advance, balance, paid in full)",
+  advanceDate: "When the advance was received (Dhaka time; — if none)",
   orderUrl: "A link to the order's page on the site",
   adminOrderUrl: "A link to the order in your admin",
   receiptUrl: "A link to the printable receipt in your admin",
@@ -96,12 +102,17 @@ const ORDER_CORE: PlaceholderName[] = [
   "receipt",
 ];
 const ADMIN_LINKS: PlaceholderName[] = ["adminOrderUrl", "receiptUrl"];
+/** What a customer's order email can say about the stage and the money: the stage, any advance, what is left. */
+const PAYMENT: PlaceholderName[] = ["orderStatus", "advancePaid", "balanceDue", "paymentSummary", "advanceDate"];
 
 export type TemplateKey =
   // emails to customers
   | "WELCOME"
   | "ORDER_CONFIRMED"
   | "ORDER_SHIPPED"
+  | "ORDER_OUT_FOR_DELIVERY"
+  | "ORDER_PAID"
+  | "ORDER_ADVANCE_RECEIVED"
   | "ORDER_CANCELLATION_REQUESTED"
   | "ORDER_CANCELLED"
   | "BACK_IN_STOCK"
@@ -124,11 +135,33 @@ export type TemplateDef = {
   title: string;
   /** Plain-language description of exactly when this goes out. */
   when: string;
-  /** Emails only. Fixed (not editable); may contain placeholders. */
+  /** Emails only. May contain placeholders. Fixed, except for the order emails (see subjectIsEditable). */
   subject?: string;
   defaultBody: string;
   placeholders: PlaceholderName[];
+  /** A short word the Content CMS shows beside the title — which stage or event the email belongs to. */
+  tag?: string;
 };
+
+/**
+ * The order emails to customers, in the order the Content CMS lists them: one per stage an order
+ * goes through, the advance receipt, and the two cancellation messages. Their subject can be edited
+ * as well as their message.
+ */
+export const ORDER_EMAIL_KEYS = [
+  "ORDER_CONFIRMED",
+  "ORDER_SHIPPED",
+  "ORDER_OUT_FOR_DELIVERY",
+  "ORDER_PAID",
+  "ORDER_ADVANCE_RECEIVED",
+  "ORDER_CANCELLATION_REQUESTED",
+  "ORDER_CANCELLED",
+] as const satisfies readonly TemplateKey[];
+
+export const subjectIsEditable = (key: string): boolean => (ORDER_EMAIL_KEYS as readonly string[]).includes(key);
+
+/** Longest subject line the editor accepts. */
+export const MAX_SUBJECT_LENGTH = 150;
 
 /** Longest body the editor accepts. */
 export const MAX_BODY_LENGTH = 6000;
@@ -151,29 +184,86 @@ export const TEMPLATES: TemplateDef[] = [
   {
     key: "ORDER_CONFIRMED",
     audience: "CUSTOMER",
-    title: "Order confirmed",
-    when: "Right after a customer places an order.",
+    title: "Order placed",
+    tag: "Placed",
+    when: "Right after a customer places an order — and again if an admin puts an order back to Placed and leaves “Email the customer” ticked.",
     subject: "Order confirmed",
     defaultBody: "Order #{orderNumber} confirmed — {total} via {paymentMethod}. {nextSteps}",
     placeholders: [
       "orderNumber", "orderDate", "paymentMethod", "paymentStatus", "items", "itemsSummary", "subtotal", "discount",
       "couponCode", "shippingCost", "total", "shippingAddress", "location", "preorderNote", "nextSteps", "receipt",
-      "orderUrl", "customerName", ...STORE,
+      "orderUrl", "customerName", ...PAYMENT, ...STORE,
     ],
   },
   {
     key: "ORDER_SHIPPED",
     audience: "CUSTOMER",
     title: "Order shipped",
-    when: "When an admin marks an order as sent for delivery.",
+    tag: "Shipped",
+    when: "When an admin sets an order to Shipped (and leaves “Email the customer” ticked).",
     subject: "It's shipped",
-    defaultBody: "Order #{orderNumber} is on its way via {courier} — tracking ref {trackingRef}.",
-    placeholders: ["orderNumber", "courier", "trackingRef", "items", "itemsSummary", "shippingAddress", "orderUrl", "customerName", ...STORE],
+    defaultBody: "Order #{orderNumber} has shipped via {courier} — tracking ref {trackingRef}. We'll email you again when it's out for delivery.",
+    placeholders: [
+      "orderNumber", "courier", "trackingRef", "items", "itemsSummary", "total", "paymentMethod", "paymentStatus",
+      "shippingAddress", "orderUrl", "customerName", ...PAYMENT, ...STORE,
+    ],
+  },
+  {
+    key: "ORDER_OUT_FOR_DELIVERY",
+    audience: "CUSTOMER",
+    title: "Order out for delivery",
+    tag: "Out for delivery",
+    when: "When an admin sets an order to Out for delivery (and leaves “Email the customer” ticked).",
+    subject: "Out for delivery",
+    defaultBody: `Order #{orderNumber} is out for delivery.
+
+{paymentSummary}
+
+Courier: {courier} · tracking ref {trackingRef}`,
+    placeholders: [
+      "orderNumber", "courier", "trackingRef", "items", "itemsSummary", "total", "paymentMethod", "paymentStatus",
+      "shippingAddress", "orderUrl", "customerName", ...PAYMENT, ...STORE,
+    ],
+  },
+  {
+    key: "ORDER_PAID",
+    audience: "CUSTOMER",
+    title: "Order paid",
+    tag: "Paid",
+    when: "When an admin sets an order to Paid — it has been delivered and the money is in (and “Email the customer” is ticked).",
+    subject: "Payment received",
+    defaultBody: `Thank you, {customerName}! We've received your payment for order #{orderNumber}.
+
+{paymentSummary}
+
+Hope you love it. Questions? Just reply to this email or write to {storeEmail}.`,
+    placeholders: [
+      "orderNumber", "orderDate", "items", "itemsSummary", "subtotal", "discount", "couponCode", "shippingCost", "total",
+      "paymentMethod", "paymentStatus", "receipt", "orderUrl", "customerName", ...PAYMENT, ...STORE,
+    ],
+  },
+  {
+    key: "ORDER_ADVANCE_RECEIVED",
+    audience: "CUSTOMER",
+    title: "Advance received",
+    tag: "Advance",
+    when: "When an admin records an advance the customer paid on an order (and leaves “Email the customer” ticked).",
+    subject: "We got your advance",
+    defaultBody: `Hi {customerName} — we've received your advance of {advancePaid} for order #{orderNumber}.
+
+{paymentSummary}
+
+Order total: {total}. Thank you!`,
+    placeholders: [
+      "orderNumber", "orderDate", "items", "itemsSummary", "total", "paymentMethod", "paymentStatus", "receipt",
+      "orderUrl", "customerName", ...PAYMENT, ...STORE,
+    ],
   },
   {
     key: "ORDER_CANCELLATION_REQUESTED",
     audience: "CUSTOMER",
     title: "Cancellation request received",
+    tag: "Cancellation",
     when: "Right after a customer asks to cancel an order that hasn't shipped (from their account's order page) — an acknowledgement that we got it.",
     subject: "We got your cancellation request",
     defaultBody: `Hi {customerName} — we've received your request to cancel order #{orderNumber} ({itemsSummary}, {total}).
@@ -185,13 +275,14 @@ We'll review it and email you as soon as it's confirmed. If the order has alread
 Questions? Just reply to this email or write to {storeEmail}.`,
     placeholders: [
       "orderNumber", "orderDate", "items", "itemsSummary", "subtotal", "discount", "couponCode", "shippingCost", "total",
-      "paymentMethod", "paymentStatus", "shippingAddress", "reason", "receipt", "orderUrl", "customerName", ...STORE,
+      "paymentMethod", "paymentStatus", "shippingAddress", "reason", "receipt", "orderUrl", "customerName", ...PAYMENT, ...STORE,
     ],
   },
   {
     key: "ORDER_CANCELLED",
     audience: "CUSTOMER",
     title: "Order cancelled",
+    tag: "Cancelled",
     when: "When an order is cancelled by an admin (Cancel order, or a Refund on an unshipped order the customer asked to cancel) — confirms the cancellation to the customer.",
     subject: "Your order has been cancelled",
     defaultBody: `Hi {customerName} — order #{orderNumber} ({itemsSummary}, {total}) has been cancelled.
@@ -203,7 +294,7 @@ Changed your mind? You're always welcome back: {siteUrl}
 Questions? Just reply to this email or write to {storeEmail}.`,
     placeholders: [
       "orderNumber", "orderDate", "items", "itemsSummary", "subtotal", "discount", "couponCode", "shippingCost", "total",
-      "paymentMethod", "paymentStatus", "shippingAddress", "reason", "receipt", "orderUrl", "customerName", ...STORE,
+      "paymentMethod", "paymentStatus", "shippingAddress", "reason", "receipt", "orderUrl", "customerName", ...PAYMENT, ...STORE,
     ],
   },
   {
@@ -271,7 +362,7 @@ Received: {receivedAt}
     key: "ADMIN_ORDER_UPDATE",
     audience: "BRAND",
     title: "Order update",
-    when: "When an order changes — sent for delivery, refunded, or its cash-on-delivery balance collected. (Delivered has its own message.)",
+    when: "When an order changes — its stage moves (Placed, Shipped, Out for delivery), an advance is recorded or removed, or it is refunded. (Paid has its own message.)",
     subject: "Order #{orderNumber} updated — {update}",
     defaultBody: `Order #{orderNumber} was updated.
 
@@ -281,6 +372,7 @@ When: {updatedAt}
 
 Order #{orderNumber} · {orderDate}
 Status: {orderStatus} · Payment: {paymentMethod} ({paymentStatus})
+{paymentSummary}
 Customer: {customerName} · {customerEmail} · {customerPhone} ({accountType})
 Ship to:
 {shippingAddress}
@@ -293,7 +385,8 @@ Open in admin: {adminOrderUrl}`,
     placeholders: [
       "orderNumber", "orderDate", "update", "updatedBy", "updatedAt", "orderStatus", "paymentMethod", "paymentStatus",
       "items", "itemsSummary", "subtotal", "discount", "couponCode", "shippingCost", "total", "shippingAddress",
-      "receipt", "courier", "trackingRef", ...CUSTOMER, ...ADMIN_LINKS, ...STORE,
+      "receipt", "courier", "trackingRef", "advancePaid", "balanceDue", "paymentSummary", "advanceDate",
+      ...CUSTOMER, ...ADMIN_LINKS, ...STORE,
     ],
   },
   {
@@ -346,10 +439,10 @@ If that wasn't the account's owner, someone may be guessing the password.`,
   {
     key: "ADMIN_ORDER_DELIVERED",
     audience: "BRAND",
-    title: "Order delivered",
-    when: "When an admin marks an order as delivered.",
-    subject: "Order #{orderNumber} delivered",
-    defaultBody: `Order #{orderNumber} was marked delivered.
+    title: "Order paid",
+    when: "When an admin sets an order to Paid — delivered, and the money is in.",
+    subject: "Order #{orderNumber} paid",
+    defaultBody: `Order #{orderNumber} was set to Paid — delivered, and the money is in.
 
 Order #{orderNumber} · {orderDate}
 Customer: {customerName} · {customerEmail} · {customerPhone} ({accountType})
@@ -359,13 +452,14 @@ Delivered to:
 Items:
 {items}
 Subtotal: {subtotal} · Shipping: {shippingCost} · Total: {total} ({paymentMethod}, {paymentStatus})
+{paymentSummary}
 Marked by: {updatedBy} at {updatedAt}
 
 Open in admin: {adminOrderUrl}`,
     placeholders: [
       "orderNumber", "orderDate", "total", "subtotal", "discount", "couponCode", "shippingCost", "paymentMethod",
       "paymentStatus", "items", "itemsSummary", "shippingAddress", "receipt", "updatedBy", "updatedAt",
-      ...CUSTOMER, ...ADMIN_LINKS, ...STORE,
+      "advancePaid", "balanceDue", "paymentSummary", "advanceDate", ...CUSTOMER, ...ADMIN_LINKS, ...STORE,
     ],
   },
   {
@@ -436,9 +530,9 @@ export const SAMPLE_VALUES: Record<PlaceholderName, string> = {
   siteUrl: "https://invertedcrayon.com",
   orderNumber: "IC-20261015-123456",
   orderDate: "15 Oct 2026, 14:03",
-  orderStatus: "Not cleared yet",
+  orderStatus: "Out for delivery",
   paymentMethod: "Cash on delivery",
-  paymentStatus: "Pending",
+  paymentStatus: "Advance paid",
   items: "• 2 × Crown Straight Jeans (S / Black) — ৳1,050 each = ৳2,100\n• 1 × Marker Logo Hoodie (M / Lime) — ৳2,450",
   itemsSummary: "2x Crown Straight Jeans & 1 more item",
   subtotal: "৳4,550",
@@ -452,7 +546,11 @@ export const SAMPLE_VALUES: Record<PlaceholderName, string> = {
   preorderNote: "Preorder Now and Our Sales Agent Will Reach Out.",
   nextSteps: "We'll email you when it ships.",
   receipt:
-    "RECEIPT — Inverted Crayon\nOrder #IC-20261015-123456 · 15 Oct 2026, 14:03\nPayment: Cash on delivery · Pending\n\nITEMS\n• 2 × Crown Straight Jeans (S / Black) — ৳1,050 each = ৳2,100\n• 1 × Marker Logo Hoodie (M / Lime) — ৳2,450\n\nSubtotal: ৳4,550\nCoupon INVERT10: −৳150\nShipping (Inside Dhaka): ৳60\nTOTAL: ৳4,460",
+    "RECEIPT — Inverted Crayon\nOrder #IC-20261015-123456 · 15 Oct 2026, 14:03\nPayment: Cash on delivery · Advance paid\n\nITEMS\n• 2 × Crown Straight Jeans (S / Black) — ৳1,050 each = ৳2,100\n• 1 × Marker Logo Hoodie (M / Lime) — ৳2,450\n\nSubtotal: ৳4,550\nCoupon INVERT10: −৳150\nShipping (Inside Dhaka): ৳60\nTOTAL: ৳4,460\nAdvance paid: ৳500\nBALANCE DUE: ৳3,960",
+  advancePaid: "৳500",
+  balanceDue: "৳3,960",
+  paymentSummary: "Advance paid: ৳500. Balance to pay on delivery: ৳3,960.",
+  advanceDate: "14 Oct 2026, 11:20",
   orderUrl: "https://invertedcrayon.com/order/IC-20261015-123456",
   adminOrderUrl: "https://invertedcrayon.com/admin/orders/clx1abc23",
   receiptUrl: "https://invertedcrayon.com/admin/orders/clx1abc23/receipt",
@@ -464,7 +562,7 @@ export const SAMPLE_VALUES: Record<PlaceholderName, string> = {
   accountType: "Registered customer",
   message: "Hi! Do you ship the Crown jeans in size 34?",
   receivedAt: "15 Oct 2026, 14:03",
-  update: "Sent for delivery via Pathao",
+  update: "Stage: Placed → Shipped (Pathao, ref PT-884213)",
   updatedBy: "Mitu (Staff)",
   updatedAt: "15 Oct 2026, 14:03",
   reason: "I ordered the wrong size.",

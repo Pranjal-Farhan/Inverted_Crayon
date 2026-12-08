@@ -131,7 +131,7 @@ export default async function FinanceSalesPage({ searchParams }: Props) {
       </form>
 
       <p className="mb-3 text-[13px] text-muted">
-        Every order from the website is listed automatically, and so is every sale you record here. Click any row to open that order with its full details. A sale counts in Total Sales once it is <strong>Delivered</strong> (or paid in advance).
+        Every order from the website is listed automatically, and so is every sale you record here. Click any row to open that order with its full details. A sale counts in Total Sales once it is <strong>Paid</strong> (or paid in full up front).
         {range.label ? ` Showing ${range.label.toLowerCase() === "all time" ? "all time" : range.label}.` : ""}
       </p>
 

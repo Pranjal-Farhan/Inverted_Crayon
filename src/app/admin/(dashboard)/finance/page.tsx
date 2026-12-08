@@ -89,7 +89,7 @@ export default async function FinanceOverviewPage({ searchParams }: Props) {
             </span>
           </div>
           <p className="mt-2 text-[12px] text-muted-2">
-            An order is a sale once it is <strong>Delivered</strong> (or paid in advance) — Cancelled, Refunded and Returned orders are left out. Buying Cost is the purchase cost of each product sold. Expenses are everything else you entered, including freight and customs on stock.
+            An order is a sale once it is <strong>Paid</strong> (or paid in full up front) — Cancelled, Refunded and Returned orders are left out. Buying Cost is the purchase cost of each product sold. Expenses are everything else you entered, including freight and customs on stock.
           </p>
         </Panel>
 
@@ -231,7 +231,7 @@ export default async function FinanceOverviewPage({ searchParams }: Props) {
           <Link href="/admin/finance/sales" className="text-cyan hover:underline">
             Sales
           </Link>{" "}
-          automatically and counts once it is delivered.
+          automatically and counts once it is Paid.
         </p>
       </Panel>
     </div>

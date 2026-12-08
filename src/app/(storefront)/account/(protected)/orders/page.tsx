@@ -8,6 +8,7 @@ import { CUSTOMER_STATUS_SHORT } from "@/lib/order-status";
 const BADGE: Record<string, string> = {
   PAID: "bg-lime/[0.16] text-lime",
   SHIPPED: "bg-cyan/[0.16] text-cyan",
+  OUT_FOR_DELIVERY: "bg-cyan/[0.16] text-cyan",
   PENDING: "bg-yellow/[0.16] text-yellow",
   PROCESSING: "bg-cyan/[0.16] text-cyan",
   DELIVERED: "bg-lime/[0.16] text-lime",

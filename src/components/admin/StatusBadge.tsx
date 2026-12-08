@@ -12,6 +12,7 @@ const STATUS_TONE: Record<string, keyof typeof TONE> = {
   PAID: "paid",
   PROCESSING: "ship",
   SHIPPED: "ship",
+  OUT_FOR_DELIVERY: "ship",
   DELIVERED: "paid",
   CANCELLED: "ref",
   REFUNDED: "ref",

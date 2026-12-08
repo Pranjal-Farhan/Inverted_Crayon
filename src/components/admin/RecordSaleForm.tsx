@@ -18,8 +18,10 @@ export type RecordedSaleInitial = {
   customerAddress: string;
   method: string;
   paymentReceived: boolean;
-  /** Shown read-only when editing — a sale's status moves from its Orders page. */
+  /** Shown read-only when editing — a sale's stage moves from its Orders page. */
   statusLabel: string;
+  /** The stored status — a Paid sale (stored Delivered) has always been paid, so "Payment received" is locked on. */
+  status: string;
   discount: number;
   deliveryCharge: number;
   notes: string;
@@ -30,10 +32,12 @@ type ItemState = { uid: number; variantId: string; qty: string; unitPrice: strin
 let uidCounter = 1;
 const blankItem = (): ItemState => ({ uid: uidCounter++, variantId: "", qty: "1", unitPrice: "" });
 
+// The same four stages an order has under Orders (src/lib/order-stages.ts); Paid is stored as Delivered.
 const STATUS_CHOICES = [
-  ["DELIVERED", "Delivered"],
-  ["SHIPPED", "Sent For Delivery"],
-  ["PENDING", "Not Cleared Yet"],
+  ["DELIVERED", "Paid"],
+  ["OUT_FOR_DELIVERY", "Out for delivery"],
+  ["SHIPPED", "Shipped"],
+  ["PENDING", "Placed"],
 ] as const;
 
 /**
@@ -63,6 +67,10 @@ export function RecordSaleForm({
   );
   const [discount, setDiscount] = useState(String(initial?.discount || ""));
   const [delivery, setDelivery] = useState(String(initial?.deliveryCharge || ""));
+  const [status, setStatus] = useState<string>(initial?.status ?? "DELIVERED");
+  const [received, setReceived] = useState(initial ? initial.paymentReceived : true);
+  // A sale that is Paid has been paid — the box can't say otherwise.
+  const alwaysPaid = status === "DELIVERED";
 
   const byId = useMemo(() => new Map(variants.map((v) => [v.id, v])), [variants]);
   const pickerOptions = useMemo(
@@ -187,7 +195,7 @@ export function RecordSaleForm({
           </Field>
         ) : (
           <Field label="STATUS">
-            <select name="status" defaultValue="DELIVERED" className={inputCls}>
+            <select name="status" value={status} onChange={(e) => setStatus(e.target.value)} className={inputCls}>
               {STATUS_CHOICES.map(([v, l]) => (
                 <option key={v} value={v}>
                   {l}
@@ -197,8 +205,10 @@ export function RecordSaleForm({
           </Field>
         )}
         <label className="flex items-center gap-2 text-sm sm:col-span-2 desktop:col-span-4">
-          <input type="checkbox" name="paymentReceived" defaultChecked={initial ? initial.paymentReceived : true} /> Payment received
-          <span className="text-[12px] text-muted">(untick if they still owe it — a sale counts in Total Sales once it is Delivered or paid)</span>
+          <input type="checkbox" name="paymentReceived" checked={alwaysPaid || received} onChange={(e) => setReceived(e.target.checked)} disabled={alwaysPaid} /> Payment received
+          <span className="text-[12px] text-muted">
+            {alwaysPaid ? "(a Paid sale is always paid)" : "(untick if they still owe it — a sale counts in Total Sales once it is Paid)"}
+          </span>
         </label>
         <Field label="NOTES (OPTIONAL)" className="sm:col-span-2 desktop:col-span-4">
           <input name="notes" maxLength={500} defaultValue={initial?.notes} className={inputCls} />

@@ -13,12 +13,32 @@ import {
   saveGenderCards,
   uploadGenderCardImage,
   saveMarquee,
+  saveOrderEmail,
+  resetOrderEmail,
 } from "@/actions/admin-content";
+import { TemplateEditor, type EditorActions, type EditorConfig } from "@/components/admin/TemplateEditor";
+import { ORDER_EMAIL_KEYS, TEMPLATE_BY_KEY } from "@/lib/message-templates";
 import { clampHeroCount, HERO_AUTOPLAY_MS, HERO_MAX_COUNT, HERO_MIN_COUNT, type HeroData, type HeroSource } from "@/lib/hero-defaults";
 import type { GenderHeroData } from "@/lib/gender-hero-defaults";
 import type { GenderCardsData } from "@/lib/gender-cards-defaults";
 import { MARQUEE_MIN_LINES, MARQUEE_MAX_LINES, type MarqueeData } from "@/lib/marquee-defaults";
 import { Panel } from "@/components/admin/Panel";
+
+/** The Order emails section saves through the Content CMS's own (admin-only) actions. */
+const ORDER_EMAIL_ACTIONS: EditorActions = {
+  save: ({ key, subject, body, enabled }) => saveOrderEmail({ key, subject: subject ?? "", body, enabled }),
+  reset: resetOrderEmail,
+};
+
+const SECTIONS = [
+  ["brand", "Brand identity"],
+  ["hero", "Homepage hero"],
+  ["marquee", "Marquee ticker"],
+  ["featured-drop", "Featured drop"],
+  ["gender-heroes", "Gender hub heroes"],
+  ["category-cards", "Category cards"],
+  ["order-emails", "Order emails"],
+] as const;
 
 export function ContentCmsView({
   hero,
@@ -29,6 +49,7 @@ export function ContentCmsView({
   womenHero,
   genderCards,
   marquee,
+  orderEmails,
 }: {
   hero: HeroData;
   featuredProductId: string | null;
@@ -38,6 +59,8 @@ export function ContentCmsView({
   womenHero: GenderHeroData;
   genderCards: GenderCardsData;
   marquee: MarqueeData;
+  /** The order emails' current subject, message and on/off switch, by template key. */
+  orderEmails: Record<string, EditorConfig>;
 }) {
   const [data, setData] = useState(hero);
   const [productId, setProductId] = useState(featuredProductId ?? "");
@@ -229,7 +252,16 @@ export function ContentCmsView({
 
   return (
     <div>
-      <Panel title="Brand identity">
+      <nav aria-label="Sections on this page" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px]">
+        <span className="font-label tracking-[1px] text-muted-2">JUMP TO</span>
+        {SECTIONS.map(([id, label]) => (
+          <a key={id} href={`#${id}`} className="text-cyan hover:underline">
+            {label}
+          </a>
+        ))}
+      </nav>
+
+      <Panel title="Brand identity" id="brand">
         <p className="mb-3 text-[13px] text-muted">
           The logo and brand name show up in the header, footer, and print receipts. Leave the logo empty to keep the
           default drawn monogram.
@@ -293,7 +325,7 @@ export function ContentCmsView({
         </div>
       </Panel>
 
-      <Panel title="Homepage hero" className="mt-4.5">
+      <Panel title="Homepage hero" id="hero" className="mt-4.5">
         <p className="mb-3 text-[13px] text-muted">Edit the storefront hero without code deploys.</p>
         {(["eyebrow", "headline", "sub", "subBold", "badge"] as const).map((key) => (
           <div key={key} className="mb-2.5">
@@ -528,7 +560,7 @@ export function ContentCmsView({
         </button>
       </Panel>
 
-      <Panel title="Marquee ticker" className="mt-4.5">
+      <Panel title="Marquee ticker" id="marquee" className="mt-4.5">
         <p className="mb-3 text-[13px] text-muted">
           The scrolling headline strip under the header, shown on every page. Enter {MARQUEE_MIN_LINES}–
           {MARQUEE_MAX_LINES} headlines, any length.
@@ -573,7 +605,7 @@ export function ContentCmsView({
         </div>
       </Panel>
 
-      <Panel title="Featured drop" className="mt-4.5">
+      <Panel title="Featured drop" id="featured-drop" className="mt-4.5">
         <div className="mb-3.5 flex flex-wrap items-center gap-3">
           <span
             className={`font-label border px-2 py-0.5 text-[13px] tracking-[1.2px] ${
@@ -631,7 +663,7 @@ export function ContentCmsView({
         </button>
       </Panel>
 
-      <Panel title="Gender hub heroes" className="mt-4.5">
+      <Panel title="Gender hub heroes" id="gender-heroes" className="mt-4.5">
         <p className="mb-3 text-[13px] text-muted">
           The editorial banner at the top of <code className="text-muted-2">/men</code> and{" "}
           <code className="text-muted-2">/women</code>, behind the &quot;Shop Men/Women&quot; button. Leave it unset
@@ -685,7 +717,7 @@ export function ContentCmsView({
         </div>
       </Panel>
 
-      <Panel title="Shop by category — Male/Female cards" className="mt-4.5">
+      <Panel title="Shop by category — Male/Female cards" id="category-cards" className="mt-4.5">
         <p className="mb-3 text-[13px] text-muted">
           The two cards that open the homepage&apos;s &quot;Shop by category&quot; drill-down. Leave either unset to
           keep the drawn placeholder.
@@ -734,6 +766,26 @@ export function ContentCmsView({
                 {saved === `${which}-card` && <span className="text-[12px] text-lime">Saved ✓</span>}
               </div>
             </div>
+          ))}
+        </div>
+      </Panel>
+
+      <Panel title="Order emails" id="order-emails" className="mt-4.5">
+        <p className="mb-1 max-w-[78ch] text-[13px] text-muted">
+          The emails customers get as their order moves along: when it is placed, shipped, out for delivery and paid,
+          when you record an advance, and when it is cancelled. Open one to change its subject and its message — write{" "}
+          {"{placeholders}"} where a real value should go (the order number, the customer&apos;s name, what is left to
+          pay…) and tap one to drop it in; the preview shows how it will read. Changes apply to the next email that is
+          sent.
+        </p>
+        <p className="mb-3.5 max-w-[78ch] text-[12px] text-muted-2">
+          An email goes out when you move an order to that stage on its page under Orders (the “Email the customer” box
+          there is ticked by default), or record an advance. Switch a message off here to stop it being sent at all.
+          These are the same messages as on the Templates page — change one in either place.
+        </p>
+        <div className="flex flex-col gap-3">
+          {ORDER_EMAIL_KEYS.map((key) => (
+            <TemplateEditor key={key} def={TEMPLATE_BY_KEY[key]} initial={orderEmails[key]} actions={ORDER_EMAIL_ACTIONS} collapsible />
           ))}
         </div>
       </Panel>

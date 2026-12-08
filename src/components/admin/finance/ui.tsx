@@ -24,6 +24,7 @@ export function Money({ value, tone = "auto" }: { value: number; tone?: "auto" |
 const STATUS_TONE: Record<string, string> = {
   NOT_CLEARED: "bg-yellow/[0.16] text-yellow",
   SHIPPED: "bg-cyan/[0.16] text-cyan",
+  OUT_FOR_DELIVERY: "bg-cyan/[0.16] text-cyan",
   DELIVERED: "bg-lime/[0.16] text-lime",
   CANCELLED: "bg-error/[0.16] text-error",
   REFUNDED: "bg-error/[0.16] text-error",

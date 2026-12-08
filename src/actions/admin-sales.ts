@@ -7,6 +7,7 @@ import { getAdminForArea } from "@/lib/admin-guard";
 import { entryDate, todayDhaka } from "@/lib/finance-dates";
 import { afterStockChanged, changeStock, type StockChange } from "@/lib/stock";
 import { fail, guarded, OK, UserError, type Result } from "@/lib/action-errors";
+import { ACTIVE_STATUSES } from "@/lib/order-stages";
 
 /**
  * Sales recorded by hand (Instagram, in person…). A recorded sale is a real Order with
@@ -37,7 +38,7 @@ const saleSchema = z.object({
   customerAddress: text(300),
   method: z.enum(METHODS, { error: "Pick how it was paid." }),
   // Where the sale starts. Only used when recording a new one — an existing sale's status moves from its Orders page.
-  status: z.enum(["PENDING", "SHIPPED", "DELIVERED"], { error: "Pick the sale's status." }),
+  status: z.enum(["PENDING", "SHIPPED", "OUT_FOR_DELIVERY", "DELIVERED"], { error: "Pick the sale's stage." }),
   paymentReceived: z.boolean(),
   discount: money("Discount"),
   deliveryCharge: money("Delivery charge"),
@@ -45,7 +46,6 @@ const saleSchema = z.object({
   items: z.array(itemSchema).min(1, "Add at least one product."),
 });
 
-const ACTIVE_STATUSES = ["PENDING", "PAID", "PROCESSING", "SHIPPED", "DELIVERED"] as const;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 async function requireFinance() {
@@ -99,6 +99,8 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
     });
     if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the form and try again.");
     const d = parsed.data;
+    // A sale recorded as Paid (stored Delivered) has been paid, whatever the box says.
+    const paidAtOnce = d.paymentReceived || d.status === "DELIVERED";
 
     // The same product on two lines is one line for stock purposes; each keeps its own price.
     const wanted = new Map<string, number>();
@@ -171,10 +173,11 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
           data: {
             ...common,
             createdAt: when,
-            // A sale that is already delivered keeps its delivery day in step with its sale date.
+            // A sale that is already Paid (stored Delivered) keeps its delivery day in step with its sale date,
+            // and has been paid by definition.
             ...(existing.status === "DELIVERED" ? { deliveredAt: when } : {}),
-            paymentStatus: d.paymentReceived ? "PAID" : "PENDING",
-            cashCollectedAt: d.paymentReceived ? when : null,
+            paymentStatus: d.paymentReceived || existing.status === "DELIVERED" ? "PAID" : "PENDING",
+            cashCollectedAt: d.paymentReceived || existing.status === "DELIVERED" ? when : null,
             items: { create: lines },
           },
         });
@@ -196,14 +199,14 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
           recordedBy: admin.email,
           status: d.status,
           paymentMethod: "COD", // placeholder: the real method is recordedMethod
-          paymentStatus: d.paymentReceived ? "PAID" : "PENDING",
+          paymentStatus: paidAtOnce ? "PAID" : "PENDING",
           shippingZone: "INSIDE_DHAKA",
           shippingArea: "",
           shippingDistrict: "",
           shippingPostcode: "",
           createdAt: when,
           deliveredAt: d.status === "DELIVERED" ? when : null,
-          cashCollectedAt: d.paymentReceived ? when : null,
+          cashCollectedAt: paidAtOnce ? when : null,
           items: { create: lines },
         },
       });

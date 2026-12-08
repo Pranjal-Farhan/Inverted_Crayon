@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { OrderTimeline } from "@/components/storefront/OrderTimeline";
+import { paymentView } from "@/lib/order-stages";
+import { toNumber } from "@/lib/money";
 import { RATE_LIMITED_MESSAGE, RATE_LIMITS, consumeRateLimitForClient } from "@/lib/rate-limit";
 
 export const metadata: Metadata = { title: "Track order" };
@@ -34,7 +36,7 @@ export default async function TrackPage({ searchParams }: Props) {
       {order ? (
         <>
           <p className="crumb my-1.5 mb-3.5">Order #{order.number}</p>
-          <OrderTimeline status={order.status} />
+          <OrderTimeline status={order.status} payment={paymentView({ status: order.status, paymentStatus: order.paymentStatus, paymentMethod: order.paymentMethod, total: toNumber(order.total), advanceAmount: toNumber(order.advanceAmount) })} />
           <p className="mt-4.5 text-sm text-muted">
             {order.trackingCourier
               ? `Courier: ${order.trackingCourier} · ref ${order.trackingRef ?? "—"}`

@@ -9,23 +9,26 @@ import {
   TEMPLATE_BY_KEY,
   emailTypeFor,
   renderTemplate,
+  subjectIsEditable,
   type TemplateKey,
 } from "@/lib/message-templates";
 import type { $Enums } from "@/generated/prisma/client";
 
 /**
  * How message templates are stored and sent. Admin edits live in the `message_templates`
- * StoreSetting as `{ [key]: { body?, enabled? } }` — only what was changed; anything absent falls
- * back to the default in the catalog, so a template the admin never touched keeps following the
- * code's wording. Sending never throws: a failed email must not break the order, signup or
- * admin action that triggered it (the failure is logged, and the outbox row is written first).
+ * StoreSetting as `{ [key]: { body?, subject?, enabled? } }` — only what was changed; anything
+ * absent falls back to the default in the catalog, so a template the admin never touched keeps
+ * following the code's wording. (A subject can only be overridden for the order emails to
+ * customers — see ORDER_EMAIL_KEYS.) Sending never throws: a failed email must not break the
+ * order, signup or admin action that triggered it (the failure is logged, and the outbox row is
+ * written first).
  */
 
 export const MESSAGE_TEMPLATES_SETTING = "message_templates";
 const LEGACY_EMAIL_TEMPLATES_SETTING = "email_templates";
 
-export type TemplateConfig = { body: string; enabled: boolean };
-type StoredConfig = { body?: string; enabled?: boolean };
+export type TemplateConfig = { body: string; subject: string; enabled: boolean };
+export type StoredConfig = { body?: string; subject?: string; enabled?: boolean };
 
 export async function getTemplateConfigs(): Promise<Record<TemplateKey, TemplateConfig>> {
   const [row, legacyRow] = await Promise.all([
@@ -41,8 +44,9 @@ export async function getTemplateConfigs(): Promise<Record<TemplateKey, Template
     TEMPLATES.map((t) => {
       const s = stored[t.key];
       const body = typeof s?.body === "string" && s.body.trim() !== "" ? s.body : t.defaultBody;
+      const subject = subjectIsEditable(t.key) && typeof s?.subject === "string" && s.subject.trim() !== "" ? s.subject : (t.subject ?? t.title);
       const enabled = s?.enabled ?? legacy[t.key]?.enabled ?? true;
-      return [t.key, { body, enabled }];
+      return [t.key, { body, subject, enabled }];
     }),
   ) as Record<TemplateKey, TemplateConfig>;
 }
@@ -70,6 +74,16 @@ async function baseVars(): Promise<Record<string, string>> {
 }
 
 const looksLikeEmail = (s: string) => /^\S+@\S+\.\S+$/.test(s);
+
+/**
+ * A subject is one line: line breaks and other control characters (which a placeholder such as
+ * {items} would bring in) become spaces, and a very long one is cut. Keeps a typo in an edited subject
+ * from ever putting extra lines into an email's headers.
+ */
+export function subjectLine(text: string): string {
+  const line = text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ").replace(/\s+/g, " ").trim();
+  return line.length > 200 ? `${line.slice(0, 199).trimEnd()}…` : line;
+}
 
 /**
  * Sends one email from its template. `to` is the customer's address for CUSTOMER templates; BRAND
@@ -104,7 +118,7 @@ export async function sendTemplatedEmail({
 
     return await sendMail({
       to: recipient,
-      subject: renderTemplate(def.subject ?? def.title, allVars),
+      subject: subjectLine(renderTemplate(config.subject, allVars)),
       body: renderTemplate(config.body, allVars),
       type: emailTypeFor(key) as $Enums.EmailType,
       relatedOrderId,

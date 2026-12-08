@@ -29,7 +29,7 @@ export type StatementModel = {
   sales: SaleRow[];
   /** Expenses in the period, oldest first. */
   expenses: ExpenseEntry[];
-  /** Orders placed in the period that aren't sales yet (Not Cleared Yet / Sent For Delivery, not paid in advance). */
+  /** Orders placed in the period that aren't sales yet (Placed / Shipped / Out for delivery, not paid in full up front). */
   pending: { count: number; amount: number };
   /** Orders left out of the reports (e.g. test orders) with a date in the period. */
   removedCount: number;
@@ -49,7 +49,7 @@ export function buildStatement(
   const summary = summarize(data, range);
   const sales = data.sales.filter((s) => s.counted && inRange(s.date, range)).sort((a, b) => a.date.getTime() - b.date.getTime());
   const expenses = data.expenses.filter((e) => inRange(e.date, range)).sort((a, b) => a.date.getTime() - b.date.getTime());
-  const pendingRows = data.sales.filter((s) => !s.counted && ["NOT_CLEARED", "SHIPPED"].includes(s.status) && inRange(s.date, range));
+  const pendingRows = data.sales.filter((s) => !s.counted && ["NOT_CLEARED", "SHIPPED", "OUT_FOR_DELIVERY"].includes(s.status) && inRange(s.date, range));
   return {
     number: `ST-${todayDhaka().replace(/-/g, "")}-${shortCode(`${range.from ?? ""}|${range.to ?? ""}`)}`,
     store: ctx.store,

@@ -10,10 +10,12 @@ import { dhakaDay, dhakaMonth, inRange, monthsBetween, todayDhaka, type DateRang
  * the rules behind them, in one place:
  *
  *  TOTAL SALES   Revenue. Every order — from the website, or recorded by hand under Finance → Sales —
- *                is a sale, with the status it has under Orders (Not Cleared Yet, Sent For Delivery,
- *                Delivered, Cancelled, Refunded, Returned). An order COUNTS once it is Delivered, or
- *                has been paid in advance, and has not since been cancelled, refunded or returned;
- *                it counts on the day it was delivered (or placed, if paid up front), in Dhaka time.
+ *                is a sale, with the stage it has under Orders (Placed, Shipped, Out for delivery,
+ *                Paid, or Cancelled, Refunded, Returned). An order COUNTS once it is Paid (stored as
+ *                Delivered: delivered, and the money is in), or has been paid in full up front, and has
+ *                not since been cancelled, refunded or returned; it counts on the day it was delivered
+ *                (or placed, if paid up front), in Dhaka time. An advance on its own does not make a
+ *                sale — the order counts when the rest is paid too.
  *                What it adds is the order total: the products after discount, plus the delivery charged.
  *
  *  BUYING COST   What the items that were sold cost to buy: for each unit on a counted sale, the
@@ -32,12 +34,14 @@ import { dhakaDay, dhakaMonth, inRange, monthsBetween, todayDhaka, type DateRang
  *                the order itself.
  */
 
-export type SaleStatusKey = "NOT_CLEARED" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "REFUNDED" | "RETURNED";
+// The keys are kept as they were first named (they are in saved links) — NOT_CLEARED is the "Placed" stage and DELIVERED is "Paid".
+export type SaleStatusKey = "NOT_CLEARED" | "SHIPPED" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED" | "REFUNDED" | "RETURNED";
 
-/** The designed order statuses, in pipeline order, with the stored OrderStatus values each one covers. */
+/** The designed order stages, in pipeline order, with the stored OrderStatus values each one covers. */
 export const SALE_STATUSES: { key: SaleStatusKey; label: string; stored: $Enums.OrderStatus[] }[] = [
   { key: "NOT_CLEARED", label: ADMIN_STATUS_LABEL.PENDING, stored: ["PENDING", "PAID", "PROCESSING"] },
   { key: "SHIPPED", label: ADMIN_STATUS_LABEL.SHIPPED, stored: ["SHIPPED"] },
+  { key: "OUT_FOR_DELIVERY", label: ADMIN_STATUS_LABEL.OUT_FOR_DELIVERY, stored: ["OUT_FOR_DELIVERY"] },
   { key: "DELIVERED", label: ADMIN_STATUS_LABEL.DELIVERED, stored: ["DELIVERED"] },
   { key: "CANCELLED", label: ADMIN_STATUS_LABEL.CANCELLED, stored: ["CANCELLED"] },
   { key: "REFUNDED", label: ADMIN_STATUS_LABEL.REFUNDED, stored: ["REFUNDED"] },

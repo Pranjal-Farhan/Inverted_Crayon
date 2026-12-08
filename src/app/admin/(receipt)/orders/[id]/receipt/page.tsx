@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { formatTaka, toNumber } from "@/lib/money";
 import { getStoreInfo } from "@/lib/store-settings";
 import { receiptAddressLines } from "@/lib/order-address";
+import { CUSTOMER_STATUS_SHORT } from "@/lib/order-status";
+import { orderPayment, paymentStatusLabel } from "@/lib/message-vars";
 import { Monogram } from "@/components/brand/Monogram";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { ReceiptToolbar } from "@/components/admin/PrintButton";
@@ -23,6 +25,7 @@ export default async function OrderReceiptPage({ params }: Props) {
     getStoreInfo(),
   ]);
   if (!order) notFound();
+  const pay = orderPayment(order);
 
   const issuedAt = order.createdAt.toLocaleString("en-GB", {
     day: "2-digit",
@@ -63,12 +66,12 @@ export default async function OrderReceiptPage({ params }: Props) {
             </div>
             <div className="mt-1">
               <span className="text-ink/50">Order status</span>{" "}
-              <span className="font-label tracking-[0.6px]">{order.status}</span>
+              <span className="font-label tracking-[0.6px]">{CUSTOMER_STATUS_SHORT[order.status]}</span>
             </div>
             <div className="mt-1">
               <span className="text-ink/50">Payment</span>{" "}
               <span className="font-label tracking-[0.6px]">
-                {order.source === "RECORDED" ? (order.recordedMethod ?? "Recorded sale") : order.paymentMethod} · {order.paymentStatus}
+                {order.source === "RECORDED" ? (order.recordedMethod ?? "Recorded sale") : order.paymentMethod} · {paymentStatusLabel(order)}
               </span>
             </div>
           </div>
@@ -143,6 +146,27 @@ export default async function OrderReceiptPage({ params }: Props) {
               <span className="font-impact text-[16px] uppercase">Total</span>
               <span className="font-impact text-[16px]">{formatTaka(toNumber(order.total))}</span>
             </div>
+            {pay.hasAdvance && (
+              <div className="flex justify-between py-1">
+                <span className="text-ink/60">
+                  Advance paid{order.advancePaidAt ? ` · ${order.advancePaidAt.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })}` : ""}
+                </span>
+                <span>-{formatTaka(pay.advance)}</span>
+              </div>
+            )}
+            {pay.paidInFull ? (
+              <div className="flex justify-between py-1 font-medium">
+                <span>Paid in full</span>
+                <span>{formatTaka(pay.total)}</span>
+              </div>
+            ) : (
+              pay.hasAdvance && (
+                <div className="flex justify-between py-1 font-medium">
+                  <span>Balance due on delivery</span>
+                  <span>{formatTaka(pay.balanceDue)}</span>
+                </div>
+              )
+            )}
             {order.isPreorder && (
               <p className="mt-1.5 border-t border-dashed border-ink/15 pt-1.5 text-ink/70">
                 Preorder Now and Our Sales Agent Will Reach Out.

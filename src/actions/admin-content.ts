@@ -10,6 +10,8 @@ import { parseFeaturedDrop, type FeaturedDropData } from "@/lib/featured-drop-de
 import type { GenderHeroData } from "@/lib/gender-hero-defaults";
 import type { GenderCardsData } from "@/lib/gender-cards-defaults";
 import { MARQUEE_MIN_LINES, MARQUEE_MAX_LINES, type MarqueeData } from "@/lib/marquee-defaults";
+import { ORDER_EMAIL_KEYS } from "@/lib/message-templates";
+import { resetTemplate, saveTemplate, type TemplateResult } from "@/lib/template-store";
 
 async function requireAdmin() {
   return requireAdminArea("content");
@@ -202,4 +204,40 @@ export async function uploadHeroImages(formData: FormData): Promise<UploadHeroIm
   revalidatePath("/");
   revalidatePath("/admin/content");
   return { ok: true, urls, failed };
+}
+
+// ------------------------------------------------------------------------------ order emails
+
+const NOT_AN_ORDER_EMAIL: TemplateResult = { ok: false, error: "That isn't one of the order emails." };
+
+function refreshEmails() {
+  revalidatePath("/admin/content");
+  revalidatePath("/admin/templates"); // the same messages are listed there too
+}
+
+/**
+ * Saves one of the order emails (the ones customers get as their order moves between stages, an
+ * advance is recorded, or an order is cancelled): its subject, its message and its on/off switch.
+ * It writes the same record as the Templates page, so both always agree.
+ */
+export async function saveOrderEmail(input: { key: string; subject: string; body: string; enabled: boolean }): Promise<TemplateResult> {
+  await requireAdmin();
+  if (!(ORDER_EMAIL_KEYS as readonly string[]).includes(input.key)) return NOT_AN_ORDER_EMAIL;
+  const result = await saveTemplate({
+    key: input.key,
+    subject: String(input.subject ?? ""),
+    body: String(input.body ?? ""),
+    enabled: input.enabled === true,
+  });
+  if (result.ok) refreshEmails();
+  return result;
+}
+
+/** Puts an order email's subject and message back to the defaults; its on/off switch is kept. */
+export async function resetOrderEmail(key: string): Promise<TemplateResult> {
+  await requireAdmin();
+  if (!(ORDER_EMAIL_KEYS as readonly string[]).includes(key)) return NOT_AN_ORDER_EMAIL;
+  const result = await resetTemplate(key);
+  if (result.ok) refreshEmails();
+  return result;
 }

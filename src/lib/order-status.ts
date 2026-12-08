@@ -2,28 +2,31 @@ import type { $Enums } from "@/generated/prisma/client";
 
 type OrderStatus = $Enums.OrderStatus;
 
-/** What the admin sees. The fulfillment pipeline is still the full OrderStatus enum underneath
- * (nothing here changes the stored value or the state machine) — this just collapses
- * PENDING/PAID/PROCESSING into the one bucket admins actually act on day to day: an order that
- * hasn't been packed and shipped yet. */
+/** What the admin sees, and what Finance shows. An order goes Placed -> Shipped -> Out for delivery ->
+ * Paid (see src/lib/order-stages.ts for what each stage stores and what moving between them does).
+ * The stored value is still the OrderStatus enum underneath — PENDING/PAID/PROCESSING all read as
+ * "Placed" (an order that hasn't shipped yet), and DELIVERED reads as "Paid": delivered, and the
+ * money is in, which is the point a sale counts. */
 export const ADMIN_STATUS_LABEL: Record<OrderStatus, string> = {
-  PENDING: "Not Cleared Yet",
-  PAID: "Not Cleared Yet",
-  PROCESSING: "Not Cleared Yet",
-  SHIPPED: "Sent For Delivery",
-  DELIVERED: "Delivered",
+  PENDING: "Placed",
+  PAID: "Placed",
+  PROCESSING: "Placed",
+  SHIPPED: "Shipped",
+  OUT_FOR_DELIVERY: "Out for delivery",
+  DELIVERED: "Paid",
   CANCELLED: "Cancelled",
   REFUNDED: "Refunded",
   RETURNED: "Returned",
 };
 
-/** Short, badge-sized customer-facing label — order list tables, status pills. */
+/** Short, badge-sized customer-facing label — order list tables, status pills. Same four words the admin uses. */
 export const CUSTOMER_STATUS_SHORT: Record<OrderStatus, string> = {
-  PENDING: "Processing",
-  PAID: "Processing",
-  PROCESSING: "Processing",
-  SHIPPED: "Dispatched",
-  DELIVERED: "Delivered",
+  PENDING: "Placed",
+  PAID: "Placed",
+  PROCESSING: "Placed",
+  SHIPPED: "Shipped",
+  OUT_FOR_DELIVERY: "Out for delivery",
+  DELIVERED: "Paid",
   CANCELLED: "Cancelled",
   REFUNDED: "Refunded",
   RETURNED: "Returned",
@@ -31,11 +34,12 @@ export const CUSTOMER_STATUS_SHORT: Record<OrderStatus, string> = {
 
 /** The full sentence shown on an order's own detail/tracking view. */
 export const CUSTOMER_STATUS_MESSAGE: Record<OrderStatus, string> = {
-  PENDING: "Your Order Is Being Processed.",
-  PAID: "Your Order Is Being Processed.",
-  PROCESSING: "Your Order Is Being Processed.",
-  SHIPPED: "Your Order Has Been Dispatched. We Have Emailed You The Delivery Details.",
-  DELIVERED: "Your Order Has Been Delivered. Enjoy!",
+  PENDING: "Your Order Has Been Placed. We're Getting It Ready.",
+  PAID: "Your Order Has Been Placed. We're Getting It Ready.",
+  PROCESSING: "Your Order Has Been Placed. We're Getting It Ready.",
+  SHIPPED: "Your Order Has Been Shipped. We Have Emailed You The Delivery Details.",
+  OUT_FOR_DELIVERY: "Your Order Is Out For Delivery. Please Keep Your Payment Ready.",
+  DELIVERED: "Your Order Has Been Delivered And Paid. Thank You — Enjoy!",
   CANCELLED: "This Order Was Cancelled.",
   REFUNDED: "This Order Was Refunded.",
   RETURNED: "This Order Was Returned.",
@@ -51,5 +55,5 @@ export function parseVariantLabel(label: string): { size: string; color: string 
   return { size: label, color: null };
 }
 
-/** The statuses an order can still be cancelled from — before it's been sent for delivery. */
+/** The statuses an order can still be cancelled from — while it is still Placed, before it has shipped. */
 export const CANCELLABLE_STATUSES = ["PENDING", "PAID", "PROCESSING"] as const;

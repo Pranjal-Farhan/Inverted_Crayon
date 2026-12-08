@@ -12,13 +12,25 @@ import { getAdminForArea } from "@/lib/admin-guard";
 import { loadVariantOptions } from "@/lib/variant-options";
 import { RecordedSaleAdmin } from "@/components/admin/RecordedSaleAdmin";
 import { ADMIN_STATUS_LABEL } from "@/lib/order-status";
+import { paymentView } from "@/lib/order-stages";
 import { METHOD_LABEL } from "@/lib/finance";
 import { dhakaDay, formatDayOf, todayDhaka } from "@/lib/finance-dates";
+
+/** The emails an order can have sent to its customer (the order emails of src/lib/message-templates.ts). */
+const CUSTOMER_ORDER_EMAILS = [
+  "ORDER_CONFIRMED",
+  "ORDER_SHIPPED",
+  "ORDER_OUT_FOR_DELIVERY",
+  "ORDER_PAID",
+  "ORDER_ADVANCE_RECEIVED",
+  "ORDER_CANCELLATION_REQUESTED",
+  "ORDER_CANCELLED",
+] as const;
 
 type Props = { params: Promise<{ id: string }> };
 
 export default async function AdminOrderDetailPage({ params }: Props) {
-  await requireAdminPage("orders");
+  const admin = await requireAdminPage("orders");
   const { id } = await params;
   const order = await db.order.findUnique({
     where: { id },
@@ -26,9 +38,23 @@ export default async function AdminOrderDetailPage({ params }: Props) {
       items: { include: { product: { select: { slug: true } }, variant: { select: { sku: true } } } },
       customer: true,
       couponRedemption: { include: { discount: { select: { code: true, type: true } } } },
+      events: { orderBy: { createdAt: "desc" }, take: 60 },
     },
   });
   if (!order) notFound();
+  // Every email that went (or was meant to go) to this customer about the order, newest first.
+  const emails = await db.emailLog.findMany({
+    where: { relatedOrderId: order.number, type: { in: [...CUSTOMER_ORDER_EMAILS] } },
+    orderBy: { sentAt: "desc" },
+    take: 30,
+  });
+  const pay = paymentView({
+    status: order.status,
+    paymentStatus: order.paymentStatus,
+    paymentMethod: order.paymentMethod,
+    total: toNumber(order.total),
+    advanceAmount: toNumber(order.advanceAmount),
+  });
 
   const recorded = order.source === "RECORDED";
   const financeAdmin = recorded ? await getAdminForArea("finance") : null;
@@ -67,8 +93,13 @@ export default async function AdminOrderDetailPage({ params }: Props) {
             <span>
               Status: <strong className="text-paper">{ADMIN_STATUS_LABEL[order.status]}</strong>
             </span>
+            {pay.chip && (
+              <span className="font-label inline-block self-center bg-lime px-2.5 py-0.5 text-[11px] tracking-[0.8px] text-ink">
+                {pay.chip.toUpperCase()}
+              </span>
+            )}
             <span>{recorded ? "Sale date" : "Placed"}: {formatDayOf(order.createdAt)}</span>
-            {order.deliveredAt && <span>Delivered: {formatDayOf(order.deliveredAt)}</span>}
+            {order.deliveredAt && <span>Paid &amp; delivered: {formatDayOf(order.deliveredAt)}</span>}
             <span>Order number: {order.number}</span>
           </div>
           {order.cancellationRequestedAt && (
@@ -158,6 +189,23 @@ export default async function AdminOrderDetailPage({ params }: Props) {
               <span className="font-impact">Order total</span>
               <span className="font-impact">{formatTaka(toNumber(order.total))}</span>
             </div>
+            {pay.hasAdvance && (
+              <>
+                <div className="mt-1 flex justify-between text-sm text-lime">
+                  <span>
+                    Advance paid
+                    {order.advancePaidAt ? ` · ${formatDayOf(order.advancePaidAt)}` : ""}
+                    {order.advanceMethod ? ` · ${METHOD_LABEL[order.advanceMethod] ?? order.advanceMethod}` : ""}
+                  </span>
+                  <span>−{formatTaka(pay.advance)}</span>
+                </div>
+                {order.advanceNote && <p className="text-[12px] text-muted">Note: {order.advanceNote}</p>}
+                <div className="flex justify-between text-sm text-paper">
+                  <span>{pay.paidInFull ? "Balance due" : "Balance due on delivery"}</span>
+                  <span>{formatTaka(pay.balanceDue)}</span>
+                </div>
+              </>
+            )}
             <div className="mt-1 flex justify-between text-sm text-muted">
               <span>Payment method</span>
               <span>
@@ -174,10 +222,19 @@ export default async function AdminOrderDetailPage({ params }: Props) {
               orderId={order.id}
               status={order.status}
               notes={order.internalNotes ?? ""}
-              balanceDue={toNumber(order.balanceDue)}
-              balanceCollected={order.balanceCollected}
-              cashCollectedOn={order.cashCollectedAt && !recorded ? order.cashCollectedAt.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Dhaka" }) : null}
               source={order.source}
+              courier={order.trackingCourier}
+              trackingRef={order.trackingRef}
+              customerEmail={order.email}
+              canEditEmails={admin.role === "ADMIN"}
+              total={toNumber(order.total)}
+              advance={
+                pay.hasAdvance
+                  ? { amount: pay.advance, method: order.advanceMethod, note: order.advanceNote ?? "", paidOn: order.advancePaidAt ? formatDayOf(order.advancePaidAt) : null }
+                  : null
+              }
+              paymentLine={pay.line}
+              cashNotMarked={order.status === "DELIVERED" && !order.balanceCollected && toNumber(order.balanceDue) > 0 && order.paymentStatus !== "PAID"}
             />
             {recorded && financeAdmin && (
               <RecordedSaleAdmin
@@ -195,6 +252,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
                   method: order.recordedMethod ?? "CASH",
                   paymentReceived: order.paymentStatus === "PAID",
                   statusLabel: ADMIN_STATUS_LABEL[order.status],
+                  status: order.status,
                   discount: toNumber(order.discountAmount),
                   deliveryCharge: toNumber(order.shippingCost),
                   notes: order.internalNotes ?? "",
@@ -247,13 +305,60 @@ export default async function AdminOrderDetailPage({ params }: Props) {
             )}
           </Panel>
           <Panel title="Timeline" className="mt-4.5">
-            <OrderTimeline status={order.status} />
+            <OrderTimeline status={order.status} payment={pay} />
             {order.trackingCourier && (
               <p className="mt-3 text-[13px] text-muted">
                 {order.trackingCourier} · ref {order.trackingRef}
               </p>
             )}
           </Panel>
+          <Panel title="History" className="mt-4.5">
+            {order.events.length === 0 ? (
+              <p className="text-[13px] text-muted-2">Nothing yet — every stage change and advance is listed here, with who did it.</p>
+            ) : (
+              <ol className="space-y-2.5">
+                {order.events.map((e) => (
+                  <li key={e.id} className="border-l-2 border-lime/60 pl-3">
+                    <p className="text-sm">{e.title}</p>
+                    <p className="text-[12px] text-muted">
+                      {formatDhaka(e.createdAt)} · {e.actor}
+                      {!recorded && (e.emailed ? <span className="text-lime"> · customer emailed ✓</span> : <span className="text-muted-2"> · customer not emailed</span>)}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Panel>
+          {!recorded && (
+            <Panel title="Emails to the customer" className="mt-4.5">
+              {emails.length === 0 ? (
+                <p className="text-[13px] text-muted-2">None yet.</p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {emails.map((m) => (
+                    <li key={m.id} className="text-sm">
+                      <p>{m.subject}</p>
+                      <p className="text-[12px] text-muted">
+                        {formatDhaka(m.sentAt)} ·{" "}
+                        {m.delivery === "SENT" ? (
+                          <span className="text-lime">sent</span>
+                        ) : m.delivery === "FAILED" ? (
+                          <span className="text-error">failed{m.deliveryError ? ` — ${m.deliveryError}` : ""}</span>
+                        ) : (
+                          <span title="Recorded only — no email provider was connected">recorded, not sent</span>
+                        )}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {admin.role === "ADMIN" && (
+                <p className="mt-3 text-[12px] text-muted-2">
+                  <Link href="/admin/emails" className="text-cyan hover:underline">All emails →</Link>
+                </p>
+              )}
+            </Panel>
+          )}
         </div>
       </div>
     </div>
