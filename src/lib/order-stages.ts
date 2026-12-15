@@ -80,6 +80,15 @@ export const ORDER_STAGES: readonly StageDef[] = [
 
 export const STAGE_BY_KEY = Object.fromEntries(ORDER_STAGES.map((s) => [s.key, s])) as Record<StageKey, StageDef>;
 
+/**
+ * The name of the customer email that goes with a stage. The first stage is "Order placed" — or, for an
+ * order that includes a preorder item, "Preorder placed" (its own email, edited in Content CMS →
+ * Preorder emails); every later stage is the same email for any order.
+ */
+export function stageEmailTitle(stage: StageKey, isPreorder: boolean): string {
+  return stage === "PLACED" && isPreorder ? "Preorder placed" : STAGE_BY_KEY[stage].emailTitle;
+}
+
 /** The stage an order is at, or null when it has ended as cancelled, refunded or returned. */
 export function stageOfStatus(status: string): StageKey | null {
   return ORDER_STAGES.find((s) => (s.statuses as readonly string[]).includes(status))?.key ?? null;

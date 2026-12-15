@@ -17,18 +17,21 @@ import {
   resetOrderEmail,
 } from "@/actions/admin-content";
 import { TemplateEditor, type EditorActions, type EditorConfig } from "@/components/admin/TemplateEditor";
-import { ORDER_EMAIL_KEYS, TEMPLATE_BY_KEY } from "@/lib/message-templates";
+import { ORDER_EMAIL_KEYS, PREORDER_EMAIL_KEYS, TEMPLATE_BY_KEY } from "@/lib/message-templates";
 import { clampHeroCount, HERO_AUTOPLAY_MS, HERO_MAX_COUNT, HERO_MIN_COUNT, type HeroData, type HeroSource } from "@/lib/hero-defaults";
 import type { GenderHeroData } from "@/lib/gender-hero-defaults";
 import type { GenderCardsData } from "@/lib/gender-cards-defaults";
 import { MARQUEE_MIN_LINES, MARQUEE_MAX_LINES, type MarqueeData } from "@/lib/marquee-defaults";
 import { Panel } from "@/components/admin/Panel";
 
-/** The Order emails section saves through the Content CMS's own (admin-only) actions. */
+/** The Order emails and Preorder emails sections save through the Content CMS's own (admin-only) actions. */
 const ORDER_EMAIL_ACTIONS: EditorActions = {
-  save: ({ key, subject, body, enabled }) => saveOrderEmail({ key, subject: subject ?? "", body, enabled }),
+  save: ({ key, subject, body, enabled }) => saveOrderEmail({ key, ...(subject !== undefined ? { subject } : {}), body, enabled }),
   reset: resetOrderEmail,
 };
+
+/** The order emails that are not preorder emails — the preorder ones have a section of their own. */
+const STAGE_EMAIL_KEYS = ORDER_EMAIL_KEYS.filter((k) => !(PREORDER_EMAIL_KEYS as readonly string[]).includes(k));
 
 const SECTIONS = [
   ["brand", "Brand identity"],
@@ -38,6 +41,7 @@ const SECTIONS = [
   ["gender-heroes", "Gender hub heroes"],
   ["category-cards", "Category cards"],
   ["order-emails", "Order emails"],
+  ["preorder-emails", "Preorder emails"],
 ] as const;
 
 export function ContentCmsView({
@@ -781,10 +785,34 @@ export function ContentCmsView({
         <p className="mb-3.5 max-w-[78ch] text-[12px] text-muted-2">
           An email goes out when you move an order to that stage on its page under Orders (the “Email the customer” box
           there is ticked by default), or record an advance. Switch a message off here to stop it being sent at all.
+          These are the same messages as on the Templates page — change one in either place. An order that includes a
+          preorder item gets its own “Preorder placed” email instead of “Order placed” — that one is under Preorder
+          emails, below.
+        </p>
+        <div className="flex flex-col gap-3">
+          {STAGE_EMAIL_KEYS.map((key) => (
+            <TemplateEditor key={key} def={TEMPLATE_BY_KEY[key]} initial={orderEmails[key]} actions={ORDER_EMAIL_ACTIONS} collapsible />
+          ))}
+        </div>
+      </Panel>
+
+      <Panel title="Preorder emails" id="preorder-emails" className="mt-4.5">
+        <p className="mb-1 max-w-[78ch] text-[13px] text-muted">
+          The emails for an order that includes a preorder item — a size that was sold out when it was ordered. The
+          customer gets “Preorder placed” where an ordinary order gets “Order placed”: whether they ordered on the
+          website, or you recorded the order yourself under Finance → Sales (with “Email the customer” ticked). From
+          then on it moves through the same shipped, out for delivery and paid emails as any other order. Open one to
+          change its message — and the customer email&apos;s subject — and write {"{placeholders}"} where a real value
+          should go; tap one to drop it in, and the preview shows how it will read. Changes apply to the next email
+          that is sent.
+        </p>
+        <p className="mb-3.5 max-w-[78ch] text-[12px] text-muted-2">
+          “New preorder” is the note you get at the store&apos;s email address when a customer preorders on the
+          website — never for an order you record yourself. Switch a message off here to stop it being sent at all.
           These are the same messages as on the Templates page — change one in either place.
         </p>
         <div className="flex flex-col gap-3">
-          {ORDER_EMAIL_KEYS.map((key) => (
+          {PREORDER_EMAIL_KEYS.map((key) => (
             <TemplateEditor key={key} def={TEMPLATE_BY_KEY[key]} initial={orderEmails[key]} actions={ORDER_EMAIL_ACTIONS} collapsible />
           ))}
         </div>

@@ -57,7 +57,7 @@ export async function notifyOrderPlaced(orderNumber: string) {
   // Independent of each other, so sent together — with a real mail server each send is a network
   // round trip, and the customer is waiting on the checkout page for all of them.
   await Promise.all([
-    sendTemplatedEmail({ key: "ORDER_CONFIRMED", to: order.email, vars, relatedOrderId: order.number, attachments }),
+    sendTemplatedEmail({ key: stageEmailKey("PLACED", order), to: order.email, vars, relatedOrderId: order.number, attachments }),
     sendTemplatedEmail({
       key: order.isPreorder ? "ADMIN_NEW_PREORDER" : "ADMIN_NEW_ORDER",
       vars,
@@ -91,6 +91,16 @@ export const STAGE_EMAIL: Record<StageKey, TemplateKey> = {
 };
 
 /**
+ * Which customer email a stage sends for this order — the one place that is decided, for the website's
+ * checkout, a sale recorded by hand, a stage move and "send it again" alike, so the same order gets the
+ * same email whichever way it came in. An order that includes a preorder item is sent its own "Preorder
+ * placed" email where an ordinary one gets "Order placed"; every later stage is the same for both.
+ */
+export function stageEmailKey(stage: StageKey, order: { isPreorder: boolean }): TemplateKey {
+  return stage === "PLACED" && order.isPreorder ? "PREORDER_CONFIRMED" : STAGE_EMAIL[stage];
+}
+
+/**
  * An admin moved the order to another stage: tell the customer (unless the admin chose not to) and
  * the brand. `customerEmail` says what became of the customer's email (see CustomerEmail).
  *
@@ -116,7 +126,7 @@ export async function notifyOrderStage(
   const by = { updatedBy: actorLabel(actor), updatedAt: formatDhaka(new Date()) };
 
   const customer = toCustomer
-    ? sendTemplatedEmail({ key: STAGE_EMAIL[to], to: order.email, vars, relatedOrderId: order.number, attachments })
+    ? sendTemplatedEmail({ key: stageEmailKey(to, order), to: order.email, vars, relatedOrderId: order.number, attachments })
     : Promise.resolve(null);
   const brand = !toBrand
     ? Promise.resolve(null)

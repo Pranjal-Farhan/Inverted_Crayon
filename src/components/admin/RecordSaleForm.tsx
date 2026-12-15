@@ -8,7 +8,7 @@ import { ProductPicker } from "@/components/admin/finance/ProductPicker";
 import { Field, METHOD_OPTIONS, btnGhost, btnPrimary, inputCls } from "@/components/admin/finance/ui";
 import { attempt } from "@/lib/attempt";
 import { DELIVERY_AREAS, heldKinds, lineKinds, newSalePayment, websiteDeliveryCharge, type DeliveryArea } from "@/lib/recorded-sale";
-import { ORDER_STAGES, STAGE_BY_KEY, advanceProblem, type StageKey } from "@/lib/order-stages";
+import { ORDER_STAGES, STAGE_BY_KEY, advanceProblem, stageEmailTitle, type StageKey } from "@/lib/order-stages";
 import { looksLikeEmail } from "@/lib/message-templates";
 import type { ShippingRates } from "@/lib/store-settings";
 
@@ -158,6 +158,8 @@ export function RecordSaleForm({
   const canEmail = looksLikeEmail(email);
   const emailOn = canEmail && !emailOff;
   const wantsTracking = stage === "SHIPPED" || stage === "OUT_FOR_DELIVERY";
+  // A sale with a preorder line sends "Preorder placed" where an ordinary one sends "Order placed" (the same rule the server applies).
+  const hasPreorderLine = [...kinds.values()].includes("PREORDER");
 
   const patch = (uid: number, p: Partial<ItemState>) => setItems((list) => list.map((i) => (i.uid === uid ? { ...i, ...p } : i)));
 
@@ -401,7 +403,7 @@ export function RecordSaleForm({
         {!initial && (
           <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm sm:col-span-2 desktop:col-span-4">
             <input type="checkbox" name="emailCustomer" checked={emailOn} disabled={!canEmail} onChange={(e) => setEmailOff(!e.target.checked)} />
-            <span>Email the customer the “{STAGE_BY_KEY[stage].emailTitle}” message with the receipt</span>
+            <span>Email the customer the “{stageEmailTitle(stage, hasPreorderLine)}” message with the receipt</span>
             <span className="text-[12px] text-muted">{canEmail ? `(to ${email.trim()})` : "(type their email address above to send it)"}</span>
           </label>
         )}

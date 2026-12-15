@@ -25,9 +25,17 @@ const RECORDED_METHOD_LABEL: Record<string, string> = {
   OTHER: "Other",
 };
 
-/** The payment method as a customer reads it — for a sale recorded by hand, how it was actually paid rather than its placeholder. */
-export function paymentMethodLabel(order: Pick<Order, "source" | "recordedMethod" | "paymentMethod">): string {
-  if (order.source === "RECORDED" && order.recordedMethod) return RECORDED_METHOD_LABEL[order.recordedMethod] ?? order.recordedMethod;
+/**
+ * The payment method as a customer reads it — for a sale recorded by hand, how it is actually paid rather than its
+ * placeholder. Cash that hasn't been handed over yet is cash on delivery, and says so exactly as the website's does, so
+ * the same order reads the same in its emails and receipts whichever way it was placed; once it is paid it is just "Cash".
+ */
+export function paymentMethodLabel(order: Pick<Order, "source" | "recordedMethod" | "paymentMethod" | "paymentStatus" | "status">): string {
+  if (order.source === "RECORDED" && order.recordedMethod) {
+    const paid = order.paymentStatus === "PAID" || order.status === "DELIVERED";
+    if (order.recordedMethod === "CASH" && !paid) return PAYMENT_METHOD_LABEL.COD;
+    return RECORDED_METHOD_LABEL[order.recordedMethod] ?? order.recordedMethod;
+  }
   return PAYMENT_METHOD_LABEL[order.paymentMethod] ?? order.paymentMethod;
 }
 

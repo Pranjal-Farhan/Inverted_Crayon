@@ -18,7 +18,7 @@ import { attempt } from "@/lib/attempt";
 import { formatTaka } from "@/lib/money";
 import { looksLikeEmail } from "@/lib/message-templates";
 import { emailSentence } from "@/lib/email-outcome";
-import { ORDER_STAGES, STAGE_BY_KEY, advanceProblem, stageIndex, stageOfStatus, type StageKey } from "@/lib/order-stages";
+import { ORDER_STAGES, STAGE_BY_KEY, advanceProblem, stageEmailTitle, stageIndex, stageOfStatus, type StageKey } from "@/lib/order-stages";
 
 type AskResult = { ok: boolean; error: string; email?: string };
 type Ask = { title: string; text: string; label: string; run: () => Promise<AskResult>; done?: (r: AskResult) => void };
@@ -71,6 +71,7 @@ export function OrderActions({
   advance,
   paymentLine,
   cashNotMarked,
+  preorder = false,
 }: {
   orderId: string;
   status: string;
@@ -88,6 +89,8 @@ export function OrderActions({
   paymentLine: string;
   /** Marked delivered under the old buttons, with its cash never marked received. */
   cashNotMarked: boolean;
+  /** The order includes a preorder item: its first-stage email is "Preorder placed", not "Order placed". */
+  preorder?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
@@ -220,10 +223,10 @@ export function OrderActions({
                     onClick={() =>
                       setAsk({
                         title: "Email the customer again?",
-                        text: `This sends the “${STAGE_BY_KEY[current].emailTitle}” email to ${customerEmail} now. Nothing about the order changes, and the team isn't emailed again.`,
+                        text: `This sends the “${stageEmailTitle(current, preorder)}” email to ${customerEmail} now. Nothing about the order changes, and the team isn't emailed again.`,
                         label: "Yes, send it",
                         run: () => resendOrderStageEmail(orderId),
-                        done: (r) => setNotice(resendSentence(r.email, STAGE_BY_KEY[current].emailTitle)),
+                        done: (r) => setNotice(resendSentence(r.email, stageEmailTitle(current, preorder))),
                       })
                     }
                     className="text-cyan underline hover:text-paper disabled:opacity-50"
@@ -281,7 +284,7 @@ export function OrderActions({
                     <span>
                       Email the customer about this update
                       <span className="block break-all text-[12px] text-muted">
-                        to {customerEmail || "no email address on this order"} · sends the “{STAGE_BY_KEY[selected].emailTitle}” message
+                        to {customerEmail || "no email address on this order"} · sends the “{stageEmailTitle(selected, preorder)}” message
                       </span>
                     </span>
                   </label>
@@ -289,13 +292,13 @@ export function OrderActions({
                     {canEditEmails ? (
                       <>
                         Wording, subject and on/off switch:{" "}
-                        <Link href="/admin/content#order-emails" className="text-cyan hover:underline">
-                          Content CMS → Order emails
+                        <Link href={selected === "PLACED" && preorder ? "/admin/content#preorder-emails" : "/admin/content#order-emails"} className="text-cyan hover:underline">
+                          Content CMS → {selected === "PLACED" && preorder ? "Preorder emails" : "Order emails"}
                         </Link>
                         .
                       </>
                     ) : (
-                      "An admin can change the wording under Content CMS → Order emails."
+                      `An admin can change the wording under Content CMS → ${selected === "PLACED" && preorder ? "Preorder emails" : "Order emails"}.`
                     )}
                   </p>
                 </div>

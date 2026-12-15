@@ -20,6 +20,7 @@ import { dhakaDay, formatDayOf, todayDhaka } from "@/lib/finance-dates";
 /** The emails an order can have sent to its customer (the order emails of src/lib/message-templates.ts). */
 const CUSTOMER_ORDER_EMAILS = [
   "ORDER_CONFIRMED",
+  "PREORDER_CONFIRMED",
   "ORDER_SHIPPED",
   "ORDER_OUT_FOR_DELIVERY",
   "ORDER_PAID",
@@ -238,6 +239,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
                   : null
               }
               paymentLine={pay.line}
+              preorder={order.isPreorder}
               cashNotMarked={order.status === "DELIVERED" && !order.balanceCollected && toNumber(order.balanceDue) > 0 && order.paymentStatus !== "PAID"}
             />
             {recorded && financeAdmin && (

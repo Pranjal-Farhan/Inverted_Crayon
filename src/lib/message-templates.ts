@@ -10,8 +10,8 @@
  *
  * The BODY of every message is editable. Subjects are fixed here — brand-email subjects carry
  * placeholders so the inbox stays scannable ("New order #IC-… — ৳2,150") — except for the order
- * emails to customers (ORDER_EMAIL_KEYS below), whose subject can be changed too, from Content CMS →
- * Order emails or from the Templates page. A body or subject can use any of its own `placeholders`,
+ * emails to customers (ORDER_EMAIL_KEYS below, the preorder one included), whose subject can be
+ * changed too, from Content CMS → Order emails / Preorder emails or from the Templates page. A body or subject can use any of its own `placeholders`,
  * written {like_this}; the save action rejects anything else so a typo can't silently ship as
  * literal "{ordernumber}" text.
  */
@@ -110,6 +110,7 @@ export type TemplateKey =
   // emails to customers
   | "WELCOME"
   | "ORDER_CONFIRMED"
+  | "PREORDER_CONFIRMED"
   | "ORDER_SHIPPED"
   | "ORDER_OUT_FOR_DELIVERY"
   | "ORDER_PAID"
@@ -146,11 +147,13 @@ export type TemplateDef = {
 
 /**
  * The order emails to customers, in the order the Content CMS lists them: one per stage an order
- * goes through, the advance receipt, and the two cancellation messages. Their subject can be edited
- * as well as their message.
+ * goes through ("Preorder placed" stands in for "Order placed" when the order includes a preorder
+ * item), the advance receipt, and the two cancellation messages. Their subject can be edited as well
+ * as their message.
  */
 export const ORDER_EMAIL_KEYS = [
   "ORDER_CONFIRMED",
+  "PREORDER_CONFIRMED",
   "ORDER_SHIPPED",
   "ORDER_OUT_FOR_DELIVERY",
   "ORDER_PAID",
@@ -160,6 +163,17 @@ export const ORDER_EMAIL_KEYS = [
 ] as const satisfies readonly TemplateKey[];
 
 export const subjectIsEditable = (key: string): boolean => (ORDER_EMAIL_KEYS as readonly string[]).includes(key);
+
+/**
+ * The preorder emails, listed together in their own section of the Content CMS: what the customer gets
+ * for an order that includes a preorder item ("Preorder placed"), and the note the team gets when a
+ * customer preorders on the website ("New preorder"). The customer's one is also in ORDER_EMAIL_KEYS
+ * (its subject can be changed); the team's keeps its fixed subject, like every email to the team.
+ */
+export const PREORDER_EMAIL_KEYS = ["PREORDER_CONFIRMED", "ADMIN_NEW_PREORDER"] as const satisfies readonly TemplateKey[];
+
+/** Every message the Content CMS edits: the order emails, and the team's preorder note beside the customer's preorder email. */
+export const CMS_EMAIL_KEYS: readonly TemplateKey[] = [...ORDER_EMAIL_KEYS, "ADMIN_NEW_PREORDER"];
 
 /** Longest subject line the editor accepts. */
 export const MAX_SUBJECT_LENGTH = 150;
@@ -187,9 +201,23 @@ export const TEMPLATES: TemplateDef[] = [
     audience: "CUSTOMER",
     title: "Order placed",
     tag: "Placed",
-    when: "Right after a customer places an order, or when an admin records an order by hand (Finance → Sales) with “Email the customer” ticked — and again if an admin puts an order back to Placed and leaves “Email the customer” ticked.",
+    when: "Right after a customer places an order, or when an admin records an order by hand (Finance → Sales) with “Email the customer” ticked — and again if an admin puts an order back to Placed and leaves “Email the customer” ticked. (An order that includes a preorder item gets “Preorder placed” instead.)",
     subject: "Order confirmed",
     defaultBody: "Order #{orderNumber} confirmed — {total} via {paymentMethod}. {nextSteps}",
+    placeholders: [
+      "orderNumber", "orderDate", "paymentMethod", "paymentStatus", "items", "itemsSummary", "subtotal", "discount",
+      "couponCode", "shippingCost", "total", "shippingAddress", "location", "preorderNote", "nextSteps", "receipt",
+      "orderUrl", "customerName", ...PAYMENT, ...STORE,
+    ],
+  },
+  {
+    key: "PREORDER_CONFIRMED",
+    audience: "CUSTOMER",
+    title: "Preorder placed",
+    tag: "Preorder",
+    when: "Instead of “Order placed”, for an order that includes a preorder item: right after a customer places it on the website, or when an admin records it by hand (Finance → Sales) with “Email the customer” ticked — and again if an admin puts it back to Placed and leaves “Email the customer” ticked.",
+    subject: "Preorder confirmed",
+    defaultBody: "Preorder #{orderNumber} confirmed — {total} via {paymentMethod}. {preorderNote}",
     placeholders: [
       "orderNumber", "orderDate", "paymentMethod", "paymentStatus", "items", "itemsSummary", "subtotal", "discount",
       "couponCode", "shippingCost", "total", "shippingAddress", "location", "preorderNote", "nextSteps", "receipt",
@@ -347,7 +375,7 @@ Received: {receivedAt}
     key: "ADMIN_NEW_ORDER",
     audience: "BRAND",
     title: "New order",
-    when: "When a customer places an order (preorders have their own message below).",
+    when: "When a customer places an order on the website (preorders have their own message below).",
     subject: "New order #{orderNumber} — {total}",
     defaultBody: BRAND_ORDER_BODY("New order received."),
     placeholders: [...ORDER_CORE, ...CUSTOMER, ...ADMIN_LINKS, ...STORE],
@@ -356,7 +384,7 @@ Received: {receivedAt}
     key: "ADMIN_NEW_PREORDER",
     audience: "BRAND",
     title: "New preorder",
-    when: "When a customer places an order that includes a preorder item.",
+    when: "When a customer places an order that includes a preorder item on the website. (An order you record yourself from Finance → Sales is never announced to you — you made it.)",
     subject: "New PREORDER #{orderNumber} — {total}",
     defaultBody: BRAND_ORDER_BODY("New PREORDER received.", "\n{preorderNote}\n"),
     placeholders: [...ORDER_CORE, ...CUSTOMER, ...ADMIN_LINKS, ...STORE],

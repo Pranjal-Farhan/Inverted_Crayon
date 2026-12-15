@@ -731,6 +731,9 @@ enum EmailType {
   ORDER_OUT_FOR_DELIVERY
   ORDER_PAID
   ORDER_ADVANCE_RECEIVED
+  // The customer's own preorder confirmation — sent instead of ORDER_CONFIRMED for an order that
+  // includes a preorder item (the brand already had ADMIN_NEW_PREORDER).
+  PREORDER_CONFIRMED
 }
 
 // What became of an email once the outbox row was written: LOGGED = recorded only (no provider is

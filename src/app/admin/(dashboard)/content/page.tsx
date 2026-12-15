@@ -7,7 +7,7 @@ import { DEFAULT_GENDER_HERO, type GenderHeroData } from "@/lib/gender-hero-defa
 import { DEFAULT_GENDER_CARDS, type GenderCardsData } from "@/lib/gender-cards-defaults";
 import { DEFAULT_MARQUEE, type MarqueeData } from "@/lib/marquee-defaults";
 import { getTemplateConfigs } from "@/lib/messages";
-import { ORDER_EMAIL_KEYS } from "@/lib/message-templates";
+import { CMS_EMAIL_KEYS } from "@/lib/message-templates";
 
 export default async function AdminContentPage() {
   await requireAdminPage("content");
@@ -22,8 +22,8 @@ export default async function AdminContentPage() {
       db.product.findMany({ where: { status: "ACTIVE" }, select: { id: true, title: true }, orderBy: { title: "asc" } }),
       getTemplateConfigs(),
     ]);
-  // Only the order emails are edited from here; the rest of the messages stay on the Templates page.
-  const orderEmails = Object.fromEntries(ORDER_EMAIL_KEYS.map((k) => [k, templateConfigs[k]]));
+  // Only the order emails and the preorder emails are edited from here; the rest of the messages stay on the Templates page.
+  const orderEmails = Object.fromEntries(CMS_EMAIL_KEYS.map((k) => [k, templateConfigs[k]]));
 
   const heroStored = { ...DEFAULT_HERO, ...(heroBlock?.data as Partial<HeroData> | undefined) };
   const hero: HeroData = { ...heroStored, ...normalizeHeroSlideshow(heroStored) };

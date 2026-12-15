@@ -7,7 +7,7 @@ import { getAdminForArea } from "@/lib/admin-guard";
 import { entryDate, todayDhaka } from "@/lib/finance-dates";
 import { afterStockChanged, changeStock, type StockChange } from "@/lib/stock";
 import { fail, guarded, OK, UserError, type Result } from "@/lib/action-errors";
-import { ACTIVE_STATUSES, STAGE_BY_KEY, advanceEventTitle, advanceProblem, type StageKey } from "@/lib/order-stages";
+import { ACTIVE_STATUSES, advanceEventTitle, advanceProblem, stageEmailTitle, type StageKey } from "@/lib/order-stages";
 import { editedSalePayment, heldKinds, lineKinds, newSalePayment, newSaleState } from "@/lib/recorded-sale";
 import { actorLabel, type CustomerEmail } from "@/lib/notifications";
 import { emailRecordedSale } from "@/lib/order-flow";
@@ -327,7 +327,7 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
       const by = actorLabel(admin);
       const detail = courier || trackingRef ? ` (${[courier, trackingRef && `ref ${trackingRef}`].filter(Boolean).join(", ")})` : "";
       const recordedEvent = await tx.orderEvent.create({
-        data: { orderId: created.id, title: `Sale recorded — ${STAGE_BY_KEY[stage].emailTitle}${detail}`, actor: by, emailed: false },
+        data: { orderId: created.id, title: `Sale recorded — ${stageEmailTitle(stage, preorderLines > 0)}${detail}`, actor: by, emailed: false },
         select: { id: true, createdAt: true },
       });
       recordedEventId = recordedEvent.id;

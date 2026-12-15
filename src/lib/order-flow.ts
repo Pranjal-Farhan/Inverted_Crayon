@@ -16,6 +16,7 @@ import {
   coveredByAdvance,
   planStageChange,
   stageChangeTitle,
+  stageEmailTitle,
   stageOfStatus,
   type StageKey,
 } from "@/lib/order-stages";
@@ -267,14 +268,17 @@ export async function emailRecordedSale(orderId: string, stage: StageKey, actor:
  * failed. Nothing about the order changes and the brand is not told again; the history records it.
  */
 export async function resendStageEmail(orderId: string, actor: Actor): Promise<{ stage: StageKey; email: CustomerEmail }> {
-  const order = await db.order.findUnique({ where: { id: orderId }, select: { status: true, email: true } });
+  const order = await db.order.findUnique({ where: { id: orderId }, select: { status: true, email: true, isPreorder: true } });
   if (!order) throw new UserError("That order no longer exists.");
   const stage = stageOfStatus(order.status);
   if (!stage) throw new UserError(`This order is ${ADMIN_STATUS_LABEL[order.status].toLowerCase()}, so there is no stage email to send.`);
   if (!looksLikeEmail(order.email)) throw new UserError("There is no valid email address on this order, so there is nobody to email.");
 
   const { customerEmail } = await notifyOrderStage(orderId, stage, stage, actor, { emailCustomer: true, notifyBrand: false });
-  if (customerEmail === "NOT_SENT") throw new UserError(`No email went out — the “${STAGE_BY_KEY[stage].emailTitle}” message is switched off (Content CMS → Order emails).`);
+  if (customerEmail === "NOT_SENT") {
+    const preorder = stage === "PLACED" && order.isPreorder;
+    throw new UserError(`No email went out — the “${stageEmailTitle(stage, order.isPreorder)}” message is switched off (Content CMS → ${preorder ? "Preorder emails" : "Order emails"}).`);
+  }
   await db.orderEvent.create({
     data: { orderId, title: `Email sent again: ${label(stage)}`, actor: actorLabel(actor), emailed: customerEmail === "SENT" },
   });

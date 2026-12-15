@@ -10,7 +10,7 @@ import { parseFeaturedDrop, type FeaturedDropData } from "@/lib/featured-drop-de
 import type { GenderHeroData } from "@/lib/gender-hero-defaults";
 import type { GenderCardsData } from "@/lib/gender-cards-defaults";
 import { MARQUEE_MIN_LINES, MARQUEE_MAX_LINES, type MarqueeData } from "@/lib/marquee-defaults";
-import { ORDER_EMAIL_KEYS } from "@/lib/message-templates";
+import { CMS_EMAIL_KEYS } from "@/lib/message-templates";
 import { resetTemplate, saveTemplate, type TemplateResult } from "@/lib/template-store";
 
 async function requireAdmin() {
@@ -206,9 +206,9 @@ export async function uploadHeroImages(formData: FormData): Promise<UploadHeroIm
   return { ok: true, urls, failed };
 }
 
-// ------------------------------------------------------------------------------ order emails
+// ------------------------------------------------------------------------------ order emails and preorder emails
 
-const NOT_AN_ORDER_EMAIL: TemplateResult = { ok: false, error: "That isn't one of the order emails." };
+const NOT_AN_ORDER_EMAIL: TemplateResult = { ok: false, error: "That isn't one of the order or preorder emails." };
 
 function refreshEmails() {
   revalidatePath("/admin/content");
@@ -217,15 +217,16 @@ function refreshEmails() {
 
 /**
  * Saves one of the order emails (the ones customers get as their order moves between stages, an
- * advance is recorded, or an order is cancelled): its subject, its message and its on/off switch.
- * It writes the same record as the Templates page, so both always agree.
+ * advance is recorded, or an order is cancelled) or one of the preorder emails: its message and its
+ * on/off switch, and its subject where that can be changed (not the team's preorder note, whose subject
+ * is fixed). It writes the same record as the Templates page, so both always agree.
  */
-export async function saveOrderEmail(input: { key: string; subject: string; body: string; enabled: boolean }): Promise<TemplateResult> {
+export async function saveOrderEmail(input: { key: string; subject?: string; body: string; enabled: boolean }): Promise<TemplateResult> {
   await requireAdmin();
-  if (!(ORDER_EMAIL_KEYS as readonly string[]).includes(input.key)) return NOT_AN_ORDER_EMAIL;
+  if (!(CMS_EMAIL_KEYS as readonly string[]).includes(input.key)) return NOT_AN_ORDER_EMAIL;
   const result = await saveTemplate({
     key: input.key,
-    subject: String(input.subject ?? ""),
+    ...(input.subject !== undefined ? { subject: String(input.subject) } : {}),
     body: String(input.body ?? ""),
     enabled: input.enabled === true,
   });
@@ -236,7 +237,7 @@ export async function saveOrderEmail(input: { key: string; subject: string; body
 /** Puts an order email's subject and message back to the defaults; its on/off switch is kept. */
 export async function resetOrderEmail(key: string): Promise<TemplateResult> {
   await requireAdmin();
-  if (!(ORDER_EMAIL_KEYS as readonly string[]).includes(key)) return NOT_AN_ORDER_EMAIL;
+  if (!(CMS_EMAIL_KEYS as readonly string[]).includes(key)) return NOT_AN_ORDER_EMAIL;
   const result = await resetTemplate(key);
   if (result.ok) refreshEmails();
   return result;
