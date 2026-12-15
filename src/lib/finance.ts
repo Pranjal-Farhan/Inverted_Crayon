@@ -62,7 +62,7 @@ export const METHOD_LABEL: Record<string, string> = {
 
 const LOST_STATUSES: $Enums.OrderStatus[] = ["CANCELLED", "REFUNDED", "RETURNED"];
 
-export type SaleLine = { title: string; variant: string; sku: string; qty: number; unitPrice: number };
+export type SaleLine = { title: string; variant: string; sku: string; qty: number; unitPrice: number; preorder: boolean };
 
 export type SaleRow = {
   key: string;
@@ -143,6 +143,7 @@ export async function loadFinance() {
             qty: true,
             unitPrice: true,
             unitCost: true,
+            isPreorder: true,
             variant: { select: { sku: true } },
           },
         },
@@ -198,7 +199,7 @@ export async function loadFinance() {
       customerName: o.shippingFullName,
       customerPhone: o.phone || null,
       customerEmail: o.email || null,
-      lines: o.items.map((i) => ({ title: i.productTitleSnapshot, variant: i.variantLabelSnapshot, sku: i.variant?.sku ?? "", qty: i.qty, unitPrice: toNumber(i.unitPrice) })),
+      lines: o.items.map((i) => ({ title: i.productTitleSnapshot, variant: i.variantLabelSnapshot, sku: i.variant?.sku ?? "", qty: i.qty, unitPrice: toNumber(i.unitPrice), preorder: i.isPreorder })),
       itemCount: o.items.reduce((s, i) => s + i.qty, 0),
       status: statusKeyOf(o.status),
       statusLabel: ADMIN_STATUS_LABEL[o.status],

@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { toNumber } from "@/lib/money";
-import { variantUnitPrice } from "@/lib/product-view";
+import { variantPreorderEligible, variantUnitPrice } from "@/lib/product-view";
 
 /**
  * Every size/colour of every product, shaped for the "pick a product" box used when recording a
@@ -21,6 +21,10 @@ export type VariantOption = {
   /** Purchase cost — only filled for accounts allowed to see it. */
   cost: number | null;
   stock: number;
+  /** Sold out and open to preorder: it can go on a sale as a preorder, which takes no stock. */
+  preorder: boolean;
+  /** Sold out and preorder is switched off for this size, so it can't be sold. */
+  noPreorder: boolean;
   search: string;
 };
 
@@ -42,7 +46,9 @@ export async function loadVariantOptions(opts: { includeCost: boolean }): Promis
   return variants.map((v) => {
     const p = v.product;
     const price = variantUnitPrice(v, p);
-    const stockWords = v.stockQty <= 0 ? "out of stock sold out" : v.stockQty <= v.lowStockThreshold ? "low stock in stock" : "in stock";
+    const preorder = variantPreorderEligible(v);
+    const stockWords =
+      v.stockQty <= 0 ? (preorder ? "out of stock sold out preorder pre-order open to preorder" : "out of stock sold out") : v.stockQty <= v.lowStockThreshold ? "low stock in stock" : "in stock";
     const cost = opts.includeCost && "purchaseCost" in p && p.purchaseCost != null ? toNumber(p.purchaseCost) : null;
     return {
       id: v.id,
@@ -52,6 +58,8 @@ export async function loadVariantOptions(opts: { includeCost: boolean }): Promis
       price,
       cost,
       stock: v.stockQty,
+      preorder,
+      noPreorder: v.stockQty <= 0 && !preorder,
       search: [
         p.title,
         p.slug.replace(/-/g, " "),

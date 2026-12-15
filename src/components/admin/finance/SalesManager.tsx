@@ -6,7 +6,7 @@ import { beginNavigationTo } from "@/lib/navigation-pending";
 import { useState } from "react";
 import { deleteRecordedSales, setOrdersExcludedFromFinance } from "@/actions/admin-sales";
 import { Panel } from "@/components/admin/Panel";
-import { RecordSaleForm } from "@/components/admin/RecordSaleForm";
+import { RecordSaleForm, type SaleOutcome } from "@/components/admin/RecordSaleForm";
 import type { VariantOption } from "@/lib/variant-options";
 import { BulkBar, RowCheck, useSelection } from "./selection";
 import { Money, EmptyRow, SaleStatusChip } from "./ui-client";
@@ -20,7 +20,7 @@ export type SaleListRow = {
   date: string;
   customerName: string;
   customerPhone: string | null;
-  lines: { title: string; variant: string; sku: string; qty: number; unitPrice: number }[];
+  lines: { title: string; variant: string; sku: string; qty: number; unitPrice: number; preorder: boolean }[];
   status: string;
   statusLabel: string;
   counted: boolean;
@@ -39,10 +39,18 @@ export type SaleListRow = {
  * its full details under Orders. The checkbox column (which doesn't open anything) is for the bulk
  * actions: take orders out of the finance reports, or delete recorded sales.
  */
+/** What to tell the admin about the stock after a sale is recorded: some, none (all preorder), or a mix. */
+function saleRecordedSentence(held: SaleOutcome | null): string {
+  if (!held || held.preorder === 0) return "Sale recorded — its stock has been taken off the shelf.";
+  if (held.stock === 0) return "Sale recorded as a preorder — no stock was taken, because every product on it is sold out and open to preorder.";
+  return "Sale recorded — stock was taken for the products that are in stock; the preorder products took none.";
+}
+
 export function SalesManager({ rows, variants, today }: { rows: SaleListRow[]; variants: VariantOption[]; today: string }) {
   const router = useRouter();
   const [formKey, setFormKey] = useState(0);
   const [recordedId, setRecordedId] = useState("");
+  const [recordedHeld, setRecordedHeld] = useState<SaleOutcome | null>(null);
   const sel = useSelection(rows.map((r) => r.key));
   const chosen = rows.filter((r) => sel.has(r.key));
   const chosenRecorded = chosen.filter((r) => r.source === "RECORDED" && !r.removed);
@@ -57,7 +65,7 @@ export function SalesManager({ rows, variants, today }: { rows: SaleListRow[]; v
         <div className="border-t border-line p-4.5">
           {recordedId && (
             <p role="status" className="mb-3 border border-lime/40 bg-lime/[0.07] px-3.5 py-2.5 text-sm text-lime">
-              Sale recorded — its stock has been taken off the shelf.{" "}
+              {saleRecordedSentence(recordedHeld)}{" "}
               <Link href={`/admin/orders/${recordedId}`} className="underline">
                 Open the order →
               </Link>
@@ -67,8 +75,9 @@ export function SalesManager({ rows, variants, today }: { rows: SaleListRow[]; v
             key={formKey}
             variants={variants}
             today={today}
-            onDone={(orderId) => {
+            onDone={(orderId, outcome) => {
               setRecordedId(orderId);
+              setRecordedHeld(outcome ?? null);
               setFormKey((k) => k + 1);
               router.refresh();
             }}
@@ -161,6 +170,7 @@ export function SalesManager({ rows, variants, today }: { rows: SaleListRow[]; v
                             {l.qty}× {l.title}
                             {l.variant && <span> ({l.variant})</span>}
                             {l.sku && <span className="text-muted-2"> · {l.sku}</span>}
+                            {l.preorder && <span className="text-yellow"> · preorder</span>}
                           </li>
                         ))}
                       </ul>

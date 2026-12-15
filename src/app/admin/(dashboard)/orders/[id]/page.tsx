@@ -260,7 +260,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
                   discount: toNumber(order.discountAmount),
                   deliveryCharge: toNumber(order.shippingCost),
                   notes: order.internalNotes ?? "",
-                  items: order.items.map((i) => ({ variantId: i.variantId, label: i.productTitleSnapshot, qty: i.qty, unitPrice: toNumber(i.unitPrice) })),
+                  items: order.items.map((i) => ({ variantId: i.variantId, label: i.productTitleSnapshot, qty: i.qty, unitPrice: toNumber(i.unitPrice), isPreorder: i.isPreorder })),
                 }}
               />
             )}

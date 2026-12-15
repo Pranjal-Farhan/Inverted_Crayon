@@ -12,6 +12,8 @@ export type PickerOption = {
   sub?: string;
   /** Shown on the right, e.g. "9 in stock". */
   hint?: string;
+  /** Tints the hint: "warn" (yellow) for something to notice, such as a preorder. */
+  hintTone?: "warn";
   dim?: boolean;
 };
 
@@ -151,7 +153,7 @@ export function ProductPicker({
                     <span className="break-words">{r.option.label}</span>
                     {r.option.sub && <span className="block break-words text-[11px] text-muted-2">{r.option.sub}</span>}
                   </span>
-                  {r.option.hint && <span className="shrink-0 text-[12px] text-muted-2">{r.option.hint}</span>}
+                  {r.option.hint && <span className={`shrink-0 text-[12px] ${r.option.hintTone === "warn" ? "text-yellow" : "text-muted-2"}`}>{r.option.hint}</span>}
                 </>
               ) : (
                 <span className="text-muted">{customLabel}</span>

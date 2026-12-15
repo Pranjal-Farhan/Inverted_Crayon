@@ -8,6 +8,7 @@ import { entryDate, todayDhaka } from "@/lib/finance-dates";
 import { afterStockChanged, changeStock, type StockChange } from "@/lib/stock";
 import { fail, guarded, OK, UserError, type Result } from "@/lib/action-errors";
 import { ACTIVE_STATUSES } from "@/lib/order-stages";
+import { heldKinds, lineKinds } from "@/lib/recorded-sale";
 
 /**
  * Sales recorded by hand (Instagram, in person…). A recorded sale is a real Order with
@@ -15,6 +16,9 @@ import { ACTIVE_STATUSES } from "@/lib/order-stages";
  * same stock module as a website order — taken when it is recorded, put back if it is cancelled,
  * refunded, edited down or deleted. Only catalogue products can be sold this way, so the stock and
  * the buying cost are always known.
+ *
+ * A size that is sold out but open to preorder (the website's rule — src/lib/recorded-sale.ts) can be
+ * sold too: it is recorded as a preorder line, exactly as the checkout would, and takes no stock.
  */
 
 const METHODS = ["CASH", "BKASH", "BANK", "CARD", "OTHER"] as const;
@@ -65,14 +69,8 @@ function newSaleNumber(): string {
   return `MS-${todayDhaka().replace(/-/g, "")}-${Math.floor(1000 + Math.random() * 9000)}`;
 }
 
-/** The units this order holds off the shelf, per variant (preorder lines and lines without a variant took none). */
-function heldUnits(items: { variantId: string | null; qty: number; isPreorder: boolean }[]) {
-  const held = new Map<string, number>();
-  for (const i of items) if (i.variantId && !i.isPreorder) held.set(i.variantId, (held.get(i.variantId) ?? 0) + i.qty);
-  return held;
-}
-
-export async function saveRecordedSale(_prev: Result | null, formData: FormData): Promise<Result & { orderId?: string }> {
+/** `preorder` / `stock`: how many of the sale's lines were recorded as preorders (no stock taken) and how many took stock. */
+export async function saveRecordedSale(_prev: Result | null, formData: FormData): Promise<Result & { orderId?: string; preorder?: number; stock?: number }> {
   return guarded("saveRecordedSale", async () => {
     const admin = await requireFinance();
 
@@ -119,8 +117,36 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
 
     const changes: StockChange[] = [];
     let orderId = d.id ?? "";
+    let preorderLines = 0;
+    let stockLines = 0;
 
     await db.$transaction(async (tx) => {
+      // When editing: the sale as it is now — what it already took off the shelf, and what it already holds as preorders, stays so.
+      const existing = d.id ? await tx.order.findUnique({ where: { id: d.id }, include: { items: true } }) : null;
+      if (d.id) {
+        if (!existing || existing.source !== "RECORDED") throw new UserError("That sale no longer exists.");
+        if (!(ACTIVE_STATUSES as readonly string[]).includes(existing.status)) {
+          throw new UserError("This sale was cancelled, refunded or returned, so it can't be edited. Record a new sale instead.");
+        }
+      }
+      const held = heldKinds(existing?.items ?? []);
+
+      // Which sizes are preorders is decided here, on the stock as it is right now — never on what the form showed.
+      const states = new Map((await tx.variant.findMany({ where: { id: { in: [...wanted.keys()] } }, select: { id: true, stockQty: true, noPreorder: true } })).map((v) => [v.id, v]));
+      const kinds = lineKinds(wanted, states, held);
+      const soldOut = [...kinds].filter(([, kind]) => kind === "SOLD_OUT").map(([id]) => variantById.get(id)!);
+      if (soldOut.length > 0) {
+        const names = soldOut.map((v) => `${v.product.title} (${v.size} / ${v.color})`).join(", ");
+        throw new UserError(
+          soldOut.length === 1
+            ? `${names} is sold out and preorder is switched off for that size, so it can't be sold. Switch preorder on for it (Products → edit the size) or restock it first.`
+            : `${names} are sold out and preorder is switched off for those sizes, so they can't be sold. Switch preorder on for them (Products → edit) or restock them first.`,
+        );
+      }
+      const isPreorderSize = (variantId: string) => kinds.get(variantId) === "PREORDER";
+      // Only the units that really come off the shelf: a preorder size takes none.
+      const stockWanted = new Map([...wanted].filter(([variantId]) => !isPreorderSize(variantId)));
+
       const lines = d.items.map((i) => {
         const v = variantById.get(i.variantId)!;
         return {
@@ -131,8 +157,11 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
           qty: i.qty,
           unitPrice: i.unitPrice,
           lineTotal: round2(i.qty * i.unitPrice),
+          isPreorder: isPreorderSize(v.id),
         };
       });
+      preorderLines = lines.filter((l) => l.isPreorder).length;
+      stockLines = lines.length - preorderLines;
       const common = {
         subtotal,
         shippingCost: d.deliveryCharge,
@@ -148,15 +177,10 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
       };
       const when = entryDate(d.date);
 
-      if (d.id) {
-        const existing = await tx.order.findUnique({ where: { id: d.id }, include: { items: true } });
-        if (!existing || existing.source !== "RECORDED") throw new UserError("That sale no longer exists.");
-        if (!(ACTIVE_STATUSES as readonly string[]).includes(existing.status)) {
-          throw new UserError("This sale was cancelled, refunded or returned, so it can't be edited. Record a new sale instead.");
-        }
+      if (d.id && existing) {
         // Net stock change per size: what the edited sale holds minus what it held before.
-        const before = heldUnits(existing.items);
-        const after = new Map(wanted);
+        const before = held.stock;
+        const after = stockWanted;
         const touched = new Set([...before.keys(), ...after.keys()]);
         // Units coming back first, then units going out — all inside this one transaction, so any refusal undoes everything.
         for (const id of touched) {
@@ -172,6 +196,7 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
           where: { id: d.id },
           data: {
             ...common,
+            isPreorder: preorderLines > 0,
             createdAt: when,
             // A sale that is already Paid (stored Delivered) keeps its delivery day in step with its sale date,
             // and has been paid by definition.
@@ -198,6 +223,7 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
           source: "RECORDED",
           recordedBy: admin.email,
           status: d.status,
+          isPreorder: preorderLines > 0,
           paymentMethod: "COD", // placeholder: the real method is recordedMethod
           paymentStatus: paidAtOnce ? "PAID" : "PENDING",
           shippingZone: "INSIDE_DHAKA",
@@ -211,14 +237,14 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
         },
       });
       orderId = created.id;
-      for (const [variantId, qty] of wanted) {
+      for (const [variantId, qty] of stockWanted) {
         changes.push(await changeStock(tx, { variantId, delta: -qty, reason: "ORDER_PLACED", orderId: created.id, orderNumber: number, note: "Recorded sale", actorEmail: admin.email }));
       }
     });
 
     await afterStockChanged(changes);
     refresh(orderId);
-    return { ok: true, error: "", orderId };
+    return { ok: true, error: "", orderId, preorder: preorderLines, stock: stockLines };
   });
 }
 
@@ -237,7 +263,8 @@ export async function deleteRecordedSales(ids: string[]): Promise<Result> {
           if (order.source !== "RECORDED") throw new UserError("Only recorded sales can be deleted here — website orders are kept (cancel or refund them from Orders).");
           // Only a sale that still holds its stock gives it back: cancelled and refunded ones already did.
           if ((ACTIVE_STATUSES as readonly string[]).includes(order.status)) {
-            for (const [variantId, qty] of heldUnits(order.items)) {
+            // (heldKinds: preorder lines and lines without a size took no stock, so there is nothing to give back for them.)
+            for (const [variantId, qty] of heldKinds(order.items).stock) {
               changes.push(await changeStock(tx, { variantId, delta: qty, reason: "ORDER_RESTORED", orderId: id, orderNumber: order.number, note: "Recorded sale deleted", actorEmail: admin.email }));
             }
           }

@@ -7,6 +7,7 @@ import type { VariantOption } from "@/lib/variant-options";
 import { ProductPicker } from "@/components/admin/finance/ProductPicker";
 import { Field, METHOD_OPTIONS, btnGhost, btnPrimary, inputCls } from "@/components/admin/finance/ui";
 import { attempt } from "@/lib/attempt";
+import { heldKinds, lineKinds } from "@/lib/recorded-sale";
 
 export type RecordedSaleInitial = {
   id: string;
@@ -25,8 +26,12 @@ export type RecordedSaleInitial = {
   discount: number;
   deliveryCharge: number;
   notes: string;
-  items: { variantId: string | null; label: string; qty: number; unitPrice: number }[];
+  /** `isPreorder`: the line was recorded as a preorder (it took no stock), and stays one while the quantity doesn't go up. */
+  items: { variantId: string | null; label: string; qty: number; unitPrice: number; isPreorder: boolean }[];
 };
+
+/** What a saved sale turned out to hold, so the page can say what happened to the stock. */
+export type SaleOutcome = { preorder: number; stock: number };
 
 type ItemState = { uid: number; variantId: string; qty: string; unitPrice: string };
 let uidCounter = 1;
@@ -44,7 +49,9 @@ const STATUS_CHOICES = [
  * The "record a sale" form — one component for recording and for editing, used on the Sales page
  * and on a recorded sale's own order page. Products are catalogue products only (so stock and
  * buying cost are always known) and the box finds them by ANY detail: name, SKU, size, colour,
- * category, price… The server decides whether there is enough stock and says so in words.
+ * category, price… The server decides whether there is enough stock and says so in words. A size
+ * that is sold out but open to preorder can be added too: it is recorded as a preorder and takes no
+ * stock (src/lib/recorded-sale.ts is the one rule, shared with the server).
  */
 export function RecordSaleForm({
   initial,
@@ -55,8 +62,8 @@ export function RecordSaleForm({
   initial?: RecordedSaleInitial;
   variants: VariantOption[];
   today: string;
-  /** Called after a successful save (with the order's id), so the parent can reset or close. */
-  onDone: (orderId: string) => void;
+  /** Called after a successful save (with the order's id and what it held), so the parent can reset or close. */
+  onDone: (orderId: string, outcome?: SaleOutcome) => void;
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
@@ -74,11 +81,35 @@ export function RecordSaleForm({
 
   const byId = useMemo(() => new Map(variants.map((v) => [v.id, v])), [variants]);
   const pickerOptions = useMemo(
-    () => variants.map((v) => ({ id: v.id, label: v.label, sub: v.sub, search: v.search, hint: v.stock > 0 ? `${v.stock} in stock` : "out of stock", dim: v.stock <= 0 })),
+    () =>
+      variants.map((v) => ({
+        id: v.id,
+        label: v.label,
+        sub: v.sub,
+        search: v.search,
+        // A sold-out size open to preorder can be sold as a preorder; only a sold-out size with preorder off is greyed out.
+        hint: v.stock > 0 ? `${v.stock} in stock` : v.preorder ? "preorder" : "sold out",
+        hintTone: v.stock <= 0 && v.preorder ? ("warn" as const) : undefined,
+        dim: v.stock <= 0 && !v.preorder,
+      })),
     [variants],
   );
+  // How each size on this sale will be recorded — the same rule the server uses (src/lib/recorded-sale.ts).
+  // (VariantOption.noPreorder is "sold out and preorder switched off", which is all lineKinds needs of the flag.)
+  const stateById = useMemo(() => new Map(variants.map((v) => [v.id, { stockQty: v.stock, noPreorder: v.noPreorder }])), [variants]);
+  // When editing: what the sale already took off the shelf and what it already holds as preorders (those stay as they are).
+  const held = useMemo(() => heldKinds(initial?.items ?? []), [initial]);
   // A line whose product isn't in the catalogue any more (an old sale) keeps its text but can't be re-picked.
   const orphanLabels = useMemo(() => new Map((initial?.items ?? []).map((i, n) => [n, i.label])), [initial]);
+
+  const kinds = useMemo(() => {
+    const wanted = new Map<string, number>();
+    for (const it of items) {
+      const q = Number(it.qty) || 0;
+      if (it.variantId && q > 0) wanted.set(it.variantId, (wanted.get(it.variantId) ?? 0) + q);
+    }
+    return lineKinds(wanted, stateById, held);
+  }, [items, stateById, held]);
 
   const subtotal = items.reduce((s, i) => s + (Number(i.qty) || 0) * (Number(i.unitPrice) || 0), 0);
   const total = Math.max(0, subtotal - (Number(discount) || 0) + (Number(delivery) || 0));
@@ -101,7 +132,7 @@ export function RecordSaleForm({
     start(async () => {
       const r = await attempt(() => saveRecordedSale(null, form));
       if (!r.ok) return setError(r.error);
-      onDone(r.orderId ?? "");
+      onDone(r.orderId ?? "", { preorder: r.preorder ?? 0, stock: r.stock ?? 0 });
     });
   }
 
@@ -128,7 +159,10 @@ export function RecordSaleForm({
       </div>
 
       <div>
-        <div className="font-label mb-1.5 text-[12px] tracking-[1px] text-muted">PRODUCTS SOLD</div>
+        <div className="font-label mb-1 text-[12px] tracking-[1px] text-muted">PRODUCTS SOLD</div>
+        <p className="mb-2 text-[12px] text-muted-2">
+          A size that is sold out but open to preorder can be added too — it is recorded as a <span className="text-yellow">preorder</span> and takes no stock.
+        </p>
         <div className="space-y-2.5">
           {items.map((it, idx) => {
             const v = byId.get(it.variantId);
@@ -152,13 +186,19 @@ export function RecordSaleForm({
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
                   {v ? (
-                    <span className={qty > v.stock && !initial ? "text-error" : ""}>
-                      {v.stock} in stock now{qty > v.stock && !initial ? ` — only ${v.stock} available, this line wants ${qty}` : ""} · {v.sku}
-                    </span>
+                    kinds.get(v.id) === "PREORDER" ? (
+                      <span className="text-yellow">PREORDER — recorded as a preorder, so no stock is taken · {v.sku}</span>
+                    ) : kinds.get(v.id) === "SOLD_OUT" ? (
+                      <span className="text-error">Sold out, and preorder is switched off for this size, so it can&apos;t be sold · {v.sku}</span>
+                    ) : (
+                      <span className={qty > v.stock && !initial ? "text-error" : ""}>
+                        {v.stock} in stock now{qty > v.stock && !initial ? ` — only ${v.stock} available, this line wants ${qty}` : ""} · {v.sku}
+                      </span>
+                    )
                   ) : orphanLabels.get(idx) ? (
                     <span className="text-error">{orphanLabels.get(idx)} is no longer in the catalogue — choose a product.</span>
                   ) : (
-                    <span>Pick a product — its stock is taken off the shelf when the sale is saved.</span>
+                    <span>Pick a product — its stock is taken off the shelf when the sale is saved (a sold-out size open to preorder takes none).</span>
                   )}
                   <span className="ml-auto text-paper">Line: {formatTakaPrecise(qty * (Number(it.unitPrice) || 0))}</span>
                 </div>
