@@ -265,6 +265,12 @@ export function advanceColumns(total: number, amount: number) {
   };
 }
 
+/** The history line for an advance: "Advance of ৳500 recorded via bKash" — or, when one was already there, "Advance changed from ৳500 to ৳700 via bKash". */
+export function advanceEventTitle(before: number, after: number, methodLabel: string | null): string {
+  const how = methodLabel ? ` via ${methodLabel}` : "";
+  return before > 0 ? `Advance changed from ${formatTaka(before)} to ${formatTaka(after)}${how}` : `Advance of ${formatTaka(after)} recorded${how}`;
+}
+
 /** Why an advance can't be recorded, in words — or null when it can. */
 export function advanceProblem(total: number, amount: number): string | null {
   if (!Number.isFinite(amount) || amount <= 0) return "Enter how much the customer paid in advance.";

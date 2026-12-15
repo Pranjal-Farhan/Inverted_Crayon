@@ -11,6 +11,7 @@ import {
   ACTIVE_STATUSES,
   STAGE_BY_KEY,
   advanceColumns,
+  advanceEventTitle,
   advanceProblem,
   coveredByAdvance,
   planStageChange,
@@ -186,9 +187,7 @@ export async function recordAdvance(orderId: string, input: AdvanceInput, actor:
   }
 
   const note = input.note.trim().slice(0, 300);
-  const how = input.method ? ` via ${METHOD_LABEL[input.method] ?? input.method}` : "";
-  const title =
-    before > 0 ? `Advance changed from ${formatTaka(before)} to ${formatTaka(cols.advanceAmount)}${how}` : `Advance of ${formatTaka(cols.advanceAmount)} recorded${how}`;
+  const title = advanceEventTitle(before, cols.advanceAmount, input.method ? (METHOD_LABEL[input.method] ?? input.method) : null);
 
   const eventId = await db.$transaction(async (tx) => {
     const claimed = await tx.order.updateMany({
@@ -245,6 +244,21 @@ export async function removeAdvance(orderId: string, actor: Actor): Promise<{ re
     await tx.orderEvent.create({ data: { orderId, title: `Advance of ${formatTaka(before)} removed`, actor: actorLabel(actor), emailed: false } });
   });
   return { removed: before };
+}
+
+/**
+ * A sale was just recorded by hand: email the customer the message for the stage it was recorded at —
+ * "Order placed" with the receipt, for a new order — when the admin wanted that. The sale is already
+ * saved, so whatever goes wrong here is reported, never thrown. `eventId` is the history line the email
+ * belongs to; it is marked "customer emailed" only if an email really was written. A sale recorded by
+ * hand is never announced to the brand — the team made it.
+ */
+export async function emailRecordedSale(orderId: string, stage: StageKey, actor: Actor, eventId: string | null): Promise<CustomerEmail> {
+  const { customerEmail } = await bestEffort<{ customerEmail: CustomerEmail }>("recorded-sale email", { customerEmail: "NOT_SENT" }, () =>
+    notifyOrderStage(orderId, null, stage, actor, { emailCustomer: true, notifyBrand: false }),
+  );
+  if (customerEmail === "SENT" && eventId) await markEventEmailed(eventId);
+  return customerEmail;
 }
 
 /**

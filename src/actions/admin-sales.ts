@@ -7,21 +7,30 @@ import { getAdminForArea } from "@/lib/admin-guard";
 import { entryDate, todayDhaka } from "@/lib/finance-dates";
 import { afterStockChanged, changeStock, type StockChange } from "@/lib/stock";
 import { fail, guarded, OK, UserError, type Result } from "@/lib/action-errors";
-import { ACTIVE_STATUSES } from "@/lib/order-stages";
-import { heldKinds, lineKinds } from "@/lib/recorded-sale";
+import { ACTIVE_STATUSES, STAGE_BY_KEY, advanceEventTitle, advanceProblem, type StageKey } from "@/lib/order-stages";
+import { editedSalePayment, heldKinds, lineKinds, newSalePayment, newSaleState } from "@/lib/recorded-sale";
+import { actorLabel, type CustomerEmail } from "@/lib/notifications";
+import { emailRecordedSale } from "@/lib/order-flow";
+import { looksLikeEmail } from "@/lib/message-templates";
+import { METHOD_LABEL } from "@/lib/finance";
+import { toNumber } from "@/lib/money";
 
 /**
- * Sales recorded by hand (Instagram, in person…). A recorded sale is a real Order with
- * source = RECORDED: it has the same statuses, shows under Orders, and its stock moves through the
- * same stock module as a website order — taken when it is recorded, put back if it is cancelled,
- * refunded, edited down or deleted. Only catalogue products can be sold this way, so the stock and
- * the buying cost are always known.
+ * Sales recorded by hand (Instagram, text messages, in person…). A recorded sale is a real Order with
+ * source = RECORDED, and it follows the online order system: it starts at a stage (Order placed by
+ * default — not paid — or Shipped, Out for delivery, Paid), can carry an advance, keeps a history, can
+ * email the customer its confirmation, and moves between stages from its Orders page like any other
+ * order. Its stock moves through the same stock module as a website order — taken when it is recorded,
+ * put back if it is cancelled, refunded, edited down or deleted. Only catalogue products can be sold
+ * this way, so the stock and the buying cost are always known.
  *
  * A size that is sold out but open to preorder (the website's rule — src/lib/recorded-sale.ts) can be
  * sold too: it is recorded as a preorder line, exactly as the checkout would, and takes no stock.
  */
 
 const METHODS = ["CASH", "BKASH", "BANK", "CARD", "OTHER"] as const;
+const STAGES = ["PLACED", "SHIPPED", "OUT_FOR_DELIVERY", "PAID"] as const;
+const AREAS = ["INSIDE_DHAKA", "OUTSIDE_DHAKA", "NONE"] as const;
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a valid date.");
 const money = (label: string) =>
   z.coerce.number({ error: `${label} must be a number.` }).finite().min(0, `${label} can't be negative.`).max(1_000_000_000, `${label} is too large.`);
@@ -40,10 +49,18 @@ const saleSchema = z.object({
   customerPhone: text(40),
   customerEmail: text(160).refine((v) => v === "" || /^\S+@\S+\.\S+$/.test(v), "That email address doesn't look right."),
   customerAddress: text(300),
-  method: z.enum(METHODS, { error: "Pick how it was paid." }),
-  // Where the sale starts. Only used when recording a new one — an existing sale's status moves from its Orders page.
-  status: z.enum(["PENDING", "SHIPPED", "OUT_FOR_DELIVERY", "DELIVERED"], { error: "Pick the sale's stage." }),
-  paymentReceived: z.boolean(),
+  // How the customer pays (or paid) — Cash means cash on delivery.
+  method: z.enum(METHODS, { error: "Pick how it is paid." }),
+  // The rest of this block only matters when recording a NEW sale: an existing sale's stage moves from its
+  // Orders page, and its advance from the Advance box there.
+  stage: z.enum(STAGES, { error: "Pick the order's stage." }),
+  deliveryArea: z.enum(AREAS, { error: "Pick where it is delivered." }),
+  advance: money("Advance"),
+  advanceMethod: z.enum(METHODS, { error: "Pick how the advance was paid." }),
+  advanceNote: text(300),
+  courier: text(80),
+  trackingRef: text(120),
+  emailCustomer: z.boolean(),
   discount: money("Discount"),
   deliveryCharge: money("Delivery charge"),
   notes: text(500),
@@ -69,8 +86,24 @@ function newSaleNumber(): string {
   return `MS-${todayDhaka().replace(/-/g, "")}-${Math.floor(1000 + Math.random() * 9000)}`;
 }
 
-/** `preorder` / `stock`: how many of the sale's lines were recorded as preorders (no stock taken) and how many took stock. */
-export async function saveRecordedSale(_prev: Result | null, formData: FormData): Promise<Result & { orderId?: string; preorder?: number; stock?: number }> {
+/**
+ * What a saved sale tells the page: `preorder` / `stock` are how many of its lines were recorded as preorders
+ * (no stock taken) and how many took stock; the rest says where it stands — its stage, what is paid and due, whether
+ * it counts in Total Sales, and what became of the email to the customer (only for a new sale, and only if asked).
+ */
+export type SavedSale = Result & {
+  orderId?: string;
+  preorder?: number;
+  stock?: number;
+  stage?: StageKey;
+  /** "Cash on delivery · ৳2,250 due on delivery", "Advance paid ৳500 · Balance due ৳1,750 on delivery", "Paid in full"… */
+  paymentLine?: string;
+  /** It adds to Total Sales now (Paid, or paid in full up front). */
+  counted?: boolean;
+  email?: CustomerEmail;
+};
+
+export async function saveRecordedSale(_prev: Result | null, formData: FormData): Promise<SavedSale> {
   return guarded("saveRecordedSale", async () => {
     const admin = await requireFinance();
 
@@ -80,6 +113,7 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
     } catch {
       return fail("The products couldn't be read — reload the page and try again.");
     }
+    const method = formData.get("method");
     const parsed = saleSchema.safeParse({
       id: formData.get("id") || undefined,
       date: formData.get("date"),
@@ -87,9 +121,15 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
       customerPhone: formData.get("customerPhone") ?? "",
       customerEmail: formData.get("customerEmail") ?? "",
       customerAddress: formData.get("customerAddress") ?? "",
-      method: formData.get("method"),
-      status: formData.get("status") || "DELIVERED",
-      paymentReceived: formData.get("paymentReceived") === "on",
+      method,
+      stage: formData.get("stage") || "PLACED",
+      deliveryArea: formData.get("deliveryArea") || "INSIDE_DHAKA",
+      advance: formData.get("advance") || 0,
+      advanceMethod: formData.get("advanceMethod") || method,
+      advanceNote: formData.get("advanceNote") ?? "",
+      courier: formData.get("courier") ?? "",
+      trackingRef: formData.get("trackingRef") ?? "",
+      emailCustomer: formData.get("emailCustomer") === "on",
       discount: formData.get("discount") || 0,
       deliveryCharge: formData.get("deliveryCharge") || 0,
       notes: formData.get("notes") ?? "",
@@ -97,8 +137,6 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
     });
     if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the form and try again.");
     const d = parsed.data;
-    // A sale recorded as Paid (stored Delivered) has been paid, whatever the box says.
-    const paidAtOnce = d.paymentReceived || d.status === "DELIVERED";
 
     // The same product on two lines is one line for stock purposes; each keeps its own price.
     const wanted = new Map<string, number>();
@@ -114,11 +152,30 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
     const subtotal = round2(d.items.reduce((s, i) => s + i.qty * i.unitPrice, 0));
     if (d.discount > subtotal) return fail("The discount can't be more than the products come to.");
     const total = round2(subtotal - d.discount + d.deliveryCharge);
+    const when = entryDate(d.date);
+
+    // A NEW sale starts at the chosen stage, stored exactly as an order placed and then moved there would be
+    // (src/lib/recorded-sale.ts): Order placed is not paid — it counts in Total Sales once Paid (or paid in full
+    // by an advance). An existing sale's stage and advance are not touched here: they move from its order page.
+    if (!d.id && d.advance > 0) {
+      const problem = advanceProblem(total, d.advance);
+      if (problem) return fail(problem);
+    }
+    const stage: StageKey = d.stage;
+    const wantsTracking = stage === "SHIPPED" || stage === "OUT_FOR_DELIVERY";
+    const courier = wantsTracking ? d.courier || null : null;
+    const trackingRef = wantsTracking ? d.trackingRef || null : null;
+    // Only a new sale is emailed here, only if the admin wanted that, and only if an address was typed in.
+    const emailRequested = !d.id && d.emailCustomer;
 
     const changes: StockChange[] = [];
     let orderId = d.id ?? "";
     let preorderLines = 0;
     let stockLines = 0;
+    let recordedEventId: string | null = null;
+    // What the saved sale looks like, for the answer to the page.
+    let paymentLine = "";
+    let counted = false;
 
     await db.$transaction(async (tx) => {
       // When editing: the sale as it is now — what it already took off the shelf, and what it already holds as preorders, stays so.
@@ -175,9 +232,18 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
         internalNotes: d.notes || null,
         recordedMethod: d.method,
       };
-      const when = entryDate(d.date);
 
       if (d.id && existing) {
+        // What is left to pay moves with the total, and an advance can't exceed it (see editedSalePayment).
+        const edited = editedSalePayment({
+          status: existing.status,
+          paymentStatus: existing.paymentStatus,
+          paymentMethod: existing.paymentMethod,
+          oldTotal: toNumber(existing.total),
+          newTotal: total,
+          advance: toNumber(existing.advanceAmount),
+        });
+        if (!edited.ok) throw new UserError(edited.error);
         // Net stock change per size: what the edited sale holds minus what it held before.
         const before = held.stock;
         const after = stockWanted;
@@ -198,11 +264,13 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
             ...common,
             isPreorder: preorderLines > 0,
             createdAt: when,
-            // A sale that is already Paid (stored Delivered) keeps its delivery day in step with its sale date,
-            // and has been paid by definition.
-            ...(existing.status === "DELIVERED" ? { deliveredAt: when } : {}),
-            paymentStatus: d.paymentReceived || existing.status === "DELIVERED" ? "PAID" : "PENDING",
-            cashCollectedAt: d.paymentReceived || existing.status === "DELIVERED" ? when : null,
+            // A sale that is already Paid (stored Delivered) keeps its delivery day, and the day its cash came in,
+            // in step with its sale date.
+            ...(existing.status === "DELIVERED" ? { deliveredAt: when, cashCollectedAt: when } : {}),
+            // What is left to pay, and — only if the advance now covers (or no longer covers) the whole total — the payment.
+            balanceDue: edited.balanceDue,
+            advancePercent: edited.advancePercent,
+            ...(edited.paymentStatus ? { paymentStatus: edited.paymentStatus } : {}),
             items: { create: lines },
           },
         });
@@ -216,23 +284,36 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
       }
       if (!number) throw new UserError("Couldn't make a sale number — try again.");
 
+      // Stored as an order placed and moved to `stage` would be: Order placed is not paid; an advance is recorded as
+      // "Record advance" records it; Paid is delivered and paid on the sale's day.
+      const s = newSaleState({ stage, total, advance: d.advance, when });
       const created = await tx.order.create({
         data: {
           ...common,
           number,
           source: "RECORDED",
           recordedBy: admin.email,
-          status: d.status,
+          status: s.status,
           isPreorder: preorderLines > 0,
           paymentMethod: "COD", // placeholder: the real method is recordedMethod
-          paymentStatus: paidAtOnce ? "PAID" : "PENDING",
-          shippingZone: "INSIDE_DHAKA",
+          paymentStatus: s.paymentStatus,
+          // Where it is delivered (a sale handed over in person has no delivery — the placeholder zone is kept, with a charge of nothing).
+          shippingZone: d.deliveryArea === "OUTSIDE_DHAKA" ? "OUTSIDE_DHAKA" : "INSIDE_DHAKA",
           shippingArea: "",
           shippingDistrict: "",
           shippingPostcode: "",
           createdAt: when,
-          deliveredAt: d.status === "DELIVERED" ? when : null,
-          cashCollectedAt: paidAtOnce ? when : null,
+          deliveredAt: s.deliveredAt,
+          cashCollectedAt: s.cashCollectedAt,
+          balanceCollected: s.balanceCollected,
+          advanceAmount: s.advanceAmount,
+          balanceDue: s.balanceDue,
+          advancePercent: s.advancePercent,
+          advancePaidAt: s.advancePaidAt,
+          advanceMethod: s.advanceAmount > 0 ? d.advanceMethod : null,
+          advanceNote: s.advanceAmount > 0 ? d.advanceNote || null : null,
+          trackingCourier: courier,
+          trackingRef,
           items: { create: lines },
         },
       });
@@ -240,11 +321,55 @@ export async function saveRecordedSale(_prev: Result | null, formData: FormData)
       for (const [variantId, qty] of stockWanted) {
         changes.push(await changeStock(tx, { variantId, delta: -qty, reason: "ORDER_PLACED", orderId: created.id, orderNumber: number, note: "Recorded sale", actorEmail: admin.email }));
       }
+
+      // The order's history starts with who recorded it, at which stage, and the advance if there is one — as a stage
+      // change or an advance on any order is listed.
+      const by = actorLabel(admin);
+      const detail = courier || trackingRef ? ` (${[courier, trackingRef && `ref ${trackingRef}`].filter(Boolean).join(", ")})` : "";
+      const recordedEvent = await tx.orderEvent.create({
+        data: { orderId: created.id, title: `Sale recorded — ${STAGE_BY_KEY[stage].emailTitle}${detail}`, actor: by, emailed: false },
+        select: { id: true, createdAt: true },
+      });
+      recordedEventId = recordedEvent.id;
+      if (s.advanceAmount > 0) {
+        await tx.orderEvent.create({
+          data: {
+            orderId: created.id,
+            title: advanceEventTitle(0, s.advanceAmount, METHOD_LABEL[d.advanceMethod] ?? d.advanceMethod),
+            actor: by,
+            emailed: false,
+            // One transaction gives both lines the same clock reading; the advance comes just after the sale it belongs to.
+            createdAt: new Date(recordedEvent.createdAt.getTime() + 1),
+          },
+        });
+      }
+      paymentLine = newSalePayment({ stage, total, advance: s.advanceAmount, method: d.method }).line;
+      counted = s.status === "DELIVERED" || s.paymentStatus === "PAID";
     });
 
     await afterStockChanged(changes);
+    // The sale is saved; telling the customer about it is best-effort and never undoes it. (An address with the box
+    // unticked is reported as "not emailed"; no address and no ticking says nothing.)
+    const hasAddress = looksLikeEmail(d.customerEmail);
+    const email: CustomerEmail | undefined = d.id
+      ? undefined
+      : emailRequested
+        ? hasAddress
+          ? await emailRecordedSale(orderId, stage, admin, recordedEventId)
+          : "NOT_SENT"
+        : hasAddress
+          ? "SKIPPED"
+          : undefined;
     refresh(orderId);
-    return { ok: true, error: "", orderId, preorder: preorderLines, stock: stockLines };
+    return {
+      ok: true,
+      error: "",
+      orderId,
+      preorder: preorderLines,
+      stock: stockLines,
+      ...(d.id ? {} : { stage, paymentLine, counted }),
+      ...(email ? { email } : {}),
+    };
   });
 }
 

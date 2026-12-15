@@ -84,6 +84,8 @@ export type SaleRow = {
   /** True when it adds to Total Sales (see the rules above). */
   counted: boolean;
   paymentLabel: string;
+  /** What the customer paid in advance (0 when nothing). */
+  advance: number;
   /** Order total: products after discount + delivery. */
   revenue: number;
   itemsRevenue: number;
@@ -123,6 +125,7 @@ export async function loadFinance() {
         paymentStatus: true,
         paymentMethod: true,
         recordedMethod: true,
+        advanceAmount: true,
         subtotal: true,
         shippingCost: true,
         discountAmount: true,
@@ -205,6 +208,7 @@ export async function loadFinance() {
       statusLabel: ADMIN_STATUS_LABEL[o.status],
       counted,
       paymentLabel: METHOD_LABEL[(recorded ? o.recordedMethod : o.paymentMethod) ?? o.paymentMethod] ?? o.paymentMethod,
+      advance: toNumber(o.advanceAmount),
       revenue,
       itemsRevenue: revenue - delivery,
       delivery,

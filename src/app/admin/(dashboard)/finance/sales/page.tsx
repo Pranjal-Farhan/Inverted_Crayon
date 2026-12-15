@@ -4,6 +4,7 @@ import { RangeBar } from "@/components/admin/finance/RangeBar";
 import { SalesManager, type SaleListRow } from "@/components/admin/finance/SalesManager";
 import { loadFinance, SALE_STATUSES, type SaleRow } from "@/lib/finance";
 import { loadVariantOptions } from "@/lib/variant-options";
+import { getShippingRates } from "@/lib/store-settings";
 import { dhakaDay, inRange, resolveRange, todayDhaka } from "@/lib/finance-dates";
 import { formatTaka, formatTakaSigned } from "@/lib/money";
 
@@ -24,7 +25,7 @@ export default async function FinanceSalesPage({ searchParams }: Props) {
   const status = sp.status === "removed" || statusKeys.includes(sp.status ?? "") ? sp.status! : "all";
   const q = sp.q?.trim() ?? "";
 
-  const [data, variants] = await Promise.all([loadFinance(), loadVariantOptions({ includeCost: false })]);
+  const [data, variants, rates] = await Promise.all([loadFinance(), loadVariantOptions({ includeCost: false }), getShippingRates()]);
 
   const needle = q.toLowerCase();
   // "Removed from finance" lists only those; every other view leaves them out.
@@ -60,6 +61,7 @@ export default async function FinanceSalesPage({ searchParams }: Props) {
     statusLabel: r.statusLabel,
     counted: r.counted,
     paymentLabel: r.paymentLabel,
+    advance: r.advance,
     revenue: r.revenue,
     cogs: r.cogs,
     profit: r.profit,
@@ -135,7 +137,7 @@ export default async function FinanceSalesPage({ searchParams }: Props) {
         {range.label ? ` Showing ${range.label.toLowerCase() === "all time" ? "all time" : range.label}.` : ""}
       </p>
 
-      <SalesManager rows={listRows} variants={variants} today={todayDhaka()} />
+      <SalesManager rows={listRows} variants={variants} rates={rates} today={todayDhaka()} />
     </div>
   );
 }

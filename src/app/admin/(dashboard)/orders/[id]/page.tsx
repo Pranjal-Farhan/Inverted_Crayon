@@ -12,7 +12,7 @@ import { getAdminForArea } from "@/lib/admin-guard";
 import { loadVariantOptions } from "@/lib/variant-options";
 import { RecordedSaleAdmin } from "@/components/admin/RecordedSaleAdmin";
 import { ADMIN_STATUS_LABEL } from "@/lib/order-status";
-import { paymentView } from "@/lib/order-stages";
+import { paymentView, stageOfStatus } from "@/lib/order-stages";
 import { looksLikeEmail } from "@/lib/message-templates";
 import { METHOD_LABEL } from "@/lib/finance";
 import { dhakaDay, formatDayOf, todayDhaka } from "@/lib/finance-dates";
@@ -102,7 +102,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
                 {pay.chip.toUpperCase()}
               </span>
             )}
-            <span>{recorded ? "Sale date" : "Placed"}: {formatDayOf(order.createdAt)}</span>
+            <span>{recorded ? "Order date" : "Placed"}: {formatDayOf(order.createdAt)}</span>
             {order.deliveredAt && <span>Paid &amp; delivered: {formatDayOf(order.deliveredAt)}</span>}
             <span>Order number: {order.number}</span>
           </div>
@@ -214,7 +214,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
               <span>Payment method</span>
               <span>
                 {paymentLabel}
-                {recorded && ` · ${order.paymentStatus === "PAID" ? "payment received" : "payment not received yet"}`}
+                {recorded && stageOfStatus(order.status) && ` · ${pay.paidInFull ? "paid in full" : pay.hasAdvance ? "advance paid, balance due" : "payment not received yet"}`}
               </span>
             </div>
             {order.isPreorder && (
@@ -254,9 +254,8 @@ export default async function AdminOrderDetailPage({ params }: Props) {
                   customerEmail: order.email,
                   customerAddress: order.shippingLine1,
                   method: order.recordedMethod ?? "CASH",
-                  paymentReceived: order.paymentStatus === "PAID",
                   statusLabel: ADMIN_STATUS_LABEL[order.status],
-                  status: order.status,
+                  paymentLine: pay.line || "—",
                   discount: toNumber(order.discountAmount),
                   deliveryCharge: toNumber(order.shippingCost),
                   notes: order.internalNotes ?? "",

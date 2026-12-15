@@ -17,6 +17,7 @@ import { METHOD_OPTIONS } from "@/components/admin/finance/ui";
 import { attempt } from "@/lib/attempt";
 import { formatTaka } from "@/lib/money";
 import { looksLikeEmail } from "@/lib/message-templates";
+import { emailSentence } from "@/lib/email-outcome";
 import { ORDER_STAGES, STAGE_BY_KEY, advanceProblem, stageIndex, stageOfStatus, type StageKey } from "@/lib/order-stages";
 
 type AskResult = { ok: boolean; error: string; email?: string };
@@ -31,20 +32,6 @@ export type AdvanceInfo = {
 };
 
 const METHOD_LABEL = Object.fromEntries(METHOD_OPTIONS) as Record<string, string>;
-
-/** What to tell the admin about the email to the customer — in words, whatever became of it. */
-function emailSentence(email: string | undefined, canEmail: boolean): string {
-  switch (email) {
-    case "SENT":
-      return " The customer was emailed.";
-    case "FAILED":
-      return " The email to the customer could not be sent — see “Emails to the customer” below for why.";
-    case "NOT_SENT":
-      return " No email went out — that message is switched off, or the customer has no valid email address.";
-    default:
-      return canEmail ? " The customer was not emailed." : " No email went out — there is no email address on this order.";
-  }
-}
 
 /** What to tell the admin after "Email the customer about this stage again". */
 function resendSentence(email: string | undefined, title: string): string {

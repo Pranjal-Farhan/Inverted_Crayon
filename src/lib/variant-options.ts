@@ -25,6 +25,9 @@ export type VariantOption = {
   preorder: boolean;
   /** Sold out and preorder is switched off for this size, so it can't be sold. */
   noPreorder: boolean;
+  /** The product's own delivery charge per area (null = the store's rate) — what the checkout would charge, so a sale recorded by hand can start from the same delivery charge. */
+  deliveryChargeInsideDhaka: number | null;
+  deliveryChargeOutsideDhaka: number | null;
   search: string;
 };
 
@@ -60,6 +63,8 @@ export async function loadVariantOptions(opts: { includeCost: boolean }): Promis
       stock: v.stockQty,
       preorder,
       noPreorder: v.stockQty <= 0 && !preorder,
+      deliveryChargeInsideDhaka: p.deliveryChargeInsideDhaka != null ? toNumber(p.deliveryChargeInsideDhaka) : null,
+      deliveryChargeOutsideDhaka: p.deliveryChargeOutsideDhaka != null ? toNumber(p.deliveryChargeOutsideDhaka) : null,
       search: [
         p.title,
         p.slug.replace(/-/g, " "),

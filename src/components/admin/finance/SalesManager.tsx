@@ -6,10 +6,15 @@ import { beginNavigationTo } from "@/lib/navigation-pending";
 import { useState } from "react";
 import { deleteRecordedSales, setOrdersExcludedFromFinance } from "@/actions/admin-sales";
 import { Panel } from "@/components/admin/Panel";
-import { RecordSaleForm, type SaleOutcome } from "@/components/admin/RecordSaleForm";
+import { RecordSaleForm } from "@/components/admin/RecordSaleForm";
+import type { SavedSale } from "@/actions/admin-sales";
 import type { VariantOption } from "@/lib/variant-options";
+import type { ShippingRates } from "@/lib/store-settings";
+import { STAGE_BY_KEY } from "@/lib/order-stages";
+import { emailSentence } from "@/lib/email-outcome";
 import { BulkBar, RowCheck, useSelection } from "./selection";
 import { Money, EmptyRow, SaleStatusChip } from "./ui-client";
+import { formatTakaPrecise } from "@/lib/money";
 
 export type SaleListRow = {
   key: string;
@@ -25,6 +30,8 @@ export type SaleListRow = {
   statusLabel: string;
   counted: boolean;
   paymentLabel: string;
+  /** What the customer paid in advance (0 when nothing). */
+  advance: number;
   revenue: number;
   cogs: number;
   profit: number;
@@ -39,18 +46,32 @@ export type SaleListRow = {
  * its full details under Orders. The checkbox column (which doesn't open anything) is for the bulk
  * actions: take orders out of the finance reports, or delete recorded sales.
  */
-/** What to tell the admin about the stock after a sale is recorded: some, none (all preorder), or a mix. */
-function saleRecordedSentence(held: SaleOutcome | null): string {
-  if (!held || held.preorder === 0) return "Sale recorded — its stock has been taken off the shelf.";
-  if (held.stock === 0) return "Sale recorded as a preorder — no stock was taken, because every product on it is sold out and open to preorder.";
-  return "Sale recorded — stock was taken for the products that are in stock; the preorder products took none.";
+/**
+ * What to tell the admin after a sale is recorded, in words: where it stands (its stage, what is paid and due, whether it
+ * counts yet), what happened to the stock (some taken, none because it is all preorder, or a mix), and what became of the
+ * email to the customer if one was asked for.
+ */
+function saleRecordedSentence(saved: SavedSale | null): string {
+  if (!saved) return "Sale recorded.";
+  const stage = saved.stage;
+  const stageName = stage === "PLACED" ? "Order placed" : stage ? STAGE_BY_KEY[stage].label : "";
+  const head = stage === "PAID" ? "Sale recorded — Paid." : stage ? `Order recorded — ${stageName}.` : "Sale recorded.";
+  const money = saved.paymentLine ? ` ${saved.paymentLine}.${saved.counted ? " It counts in Total Sales." : " It counts in Total Sales once it is Paid."}` : "";
+  const preorder = saved.preorder ?? 0;
+  const stock =
+    preorder === 0
+      ? " Its stock has been taken off the shelf."
+      : (saved.stock ?? 0) === 0
+        ? " Recorded as a preorder — no stock was taken, because every product on it is sold out and open to preorder."
+        : " Stock was taken for the products that are in stock; the preorder products took none.";
+  return `${head}${money}${stock}${saved.email ? emailSentence(saved.email, true) : ""}`;
 }
 
-export function SalesManager({ rows, variants, today }: { rows: SaleListRow[]; variants: VariantOption[]; today: string }) {
+export function SalesManager({ rows, variants, rates, today }: { rows: SaleListRow[]; variants: VariantOption[]; rates: ShippingRates; today: string }) {
   const router = useRouter();
   const [formKey, setFormKey] = useState(0);
   const [recordedId, setRecordedId] = useState("");
-  const [recordedHeld, setRecordedHeld] = useState<SaleOutcome | null>(null);
+  const [recorded, setRecorded] = useState<SavedSale | null>(null);
   const sel = useSelection(rows.map((r) => r.key));
   const chosen = rows.filter((r) => sel.has(r.key));
   const chosenRecorded = chosen.filter((r) => r.source === "RECORDED" && !r.removed);
@@ -65,7 +86,7 @@ export function SalesManager({ rows, variants, today }: { rows: SaleListRow[]; v
         <div className="border-t border-line p-4.5">
           {recordedId && (
             <p role="status" className="mb-3 border border-lime/40 bg-lime/[0.07] px-3.5 py-2.5 text-sm text-lime">
-              {saleRecordedSentence(recordedHeld)}{" "}
+              {saleRecordedSentence(recorded)}{" "}
               <Link href={`/admin/orders/${recordedId}`} className="underline">
                 Open the order →
               </Link>
@@ -74,10 +95,11 @@ export function SalesManager({ rows, variants, today }: { rows: SaleListRow[]; v
           <RecordSaleForm
             key={formKey}
             variants={variants}
+            rates={rates}
             today={today}
-            onDone={(orderId, outcome) => {
+            onDone={(orderId, saved) => {
               setRecordedId(orderId);
-              setRecordedHeld(outcome ?? null);
+              setRecorded(saved ?? null);
               setFormKey((k) => k + 1);
               router.refresh();
             }}
@@ -184,7 +206,10 @@ export function SalesManager({ rows, variants, today }: { rows: SaleListRow[]; v
                       <div className="mt-0.5 text-[11px] text-muted-2">not counted yet</div>
                     ) : null}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-muted">{r.paymentLabel}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-muted">
+                    {r.paymentLabel}
+                    {r.advance > 0 && <div className="text-[11px] text-lime">advance {formatTakaPrecise(r.advance)}</div>}
+                  </td>
                   <td className="whitespace-nowrap px-3 py-3 text-right">
                     <Money value={r.revenue} tone="plain" />
                   </td>

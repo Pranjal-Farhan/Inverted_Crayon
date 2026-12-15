@@ -187,7 +187,7 @@ export const TEMPLATES: TemplateDef[] = [
     audience: "CUSTOMER",
     title: "Order placed",
     tag: "Placed",
-    when: "Right after a customer places an order — and again if an admin puts an order back to Placed and leaves “Email the customer” ticked.",
+    when: "Right after a customer places an order, or when an admin records an order by hand (Finance → Sales) with “Email the customer” ticked — and again if an admin puts an order back to Placed and leaves “Email the customer” ticked.",
     subject: "Order confirmed",
     defaultBody: "Order #{orderNumber} confirmed — {total} via {paymentMethod}. {nextSteps}",
     placeholders: [
