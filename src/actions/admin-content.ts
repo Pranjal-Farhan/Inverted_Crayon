@@ -12,6 +12,10 @@ import type { GenderCardsData } from "@/lib/gender-cards-defaults";
 import { MARQUEE_MIN_LINES, MARQUEE_MAX_LINES, type MarqueeData } from "@/lib/marquee-defaults";
 import { CMS_EMAIL_KEYS } from "@/lib/message-templates";
 import { resetTemplate, saveTemplate, type TemplateResult } from "@/lib/template-store";
+import { fail, guarded, OK, type Result } from "@/lib/action-errors";
+import { invalidateSettings } from "@/lib/invalidate";
+import { getStoreInfo } from "@/lib/store-settings";
+import { checkReceiptSettings, checkStoreDetails } from "@/lib/receipt-settings";
 
 async function requireAdmin() {
   return requireAdminArea("content");
@@ -241,4 +245,57 @@ export async function resetOrderEmail(key: string): Promise<TemplateResult> {
   const result = await resetTemplate(key);
   if (result.ok) refreshEmails();
   return result;
+}
+
+// ------------------------------------------------------------------------------ the receipt
+
+function refreshReceipt() {
+  revalidatePath("/admin/content");
+  revalidatePath("/admin/settings"); // the store's details are shown there too
+  revalidatePath("/contact");
+}
+
+/**
+ * Saves the receipt's wording and labels (what every receipt says — the printable page, the PDF on the emails and the
+ * text receipt in them) and the store's details at the top of it. The details are the store's own record, the same one
+ * Settings → Store edits, so both places always agree; they are only written when they changed. Orders already placed
+ * are not affected as such — a receipt is drawn from the settings each time it is opened or sent.
+ */
+export async function saveReceipt(input: {
+  settings: unknown;
+  store: { name: string; address: string; phone: string; email: string };
+}): Promise<Result> {
+  return guarded("saveReceipt", async () => {
+    await requireAdmin();
+    await requireAdminArea("store"); // the store's details are a Settings → Store matter too
+    const settings = checkReceiptSettings(input?.settings);
+    if (!settings.ok) return fail(settings.error);
+    const details = checkStoreDetails(input?.store);
+    if (!details.ok) return fail(details.error);
+
+    await db.storeSetting.upsert({
+      where: { key: "receipt_settings" },
+      update: { value: settings.settings },
+      create: { key: "receipt_settings", value: settings.settings },
+    });
+    const current = await getStoreInfo();
+    const changed = (["name", "address", "phone", "email"] as const).some((k) => current[k] !== details.details[k]);
+    if (changed) {
+      const value = { ...current, ...details.details };
+      await db.storeSetting.upsert({ where: { key: "store_info" }, update: { value }, create: { key: "store_info", value } });
+      invalidateSettings();
+    }
+    refreshReceipt();
+    return OK;
+  });
+}
+
+/** Puts the receipt back to its original wording, labels and logo. The store's details at the top are left as they are. */
+export async function resetReceipt(): Promise<Result> {
+  return guarded("resetReceipt", async () => {
+    await requireAdmin();
+    await db.storeSetting.deleteMany({ where: { key: "receipt_settings" } });
+    refreshReceipt();
+    return OK;
+  });
 }

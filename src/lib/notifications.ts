@@ -7,6 +7,9 @@ import { stageChangeTitle, type StageKey } from "@/lib/order-stages";
 import { formatTaka, toNumber } from "@/lib/money";
 import { METHOD_LABEL } from "@/lib/finance";
 import { buildReceiptPdf, type ReceiptOrder } from "@/lib/receipt-pdf";
+import { getBrandLogoUrl } from "@/lib/receipt-config";
+import { getLogoPng } from "@/lib/receipt-logo";
+import type { ReceiptSettings } from "@/lib/receipt-settings";
 import type { EmailAttachment } from "@/lib/email-provider";
 import type { StoreInfo } from "@/lib/store-settings";
 
@@ -35,9 +38,12 @@ async function loadOrder(where: { id: string } | { number: string }) {
  * official address). Built once per event and shared by every email that carries it. If the PDF
  * can't be built the emails still go out, just without it — a receipt must never block a message.
  */
-async function receiptAttachments(order: ReceiptOrder, store: StoreInfo): Promise<EmailAttachment[]> {
+async function receiptAttachments(order: ReceiptOrder, ctx: { store: StoreInfo; receipt: ReceiptSettings }): Promise<EmailAttachment[]> {
   try {
-    const content = await buildReceiptPdf(order, store);
+    // The uploaded logo goes on the PDF only when the receipt is set to show it (and it can be fetched — otherwise the monogram).
+    const logoUrl = ctx.receipt.logo === "brand" ? await getBrandLogoUrl() : null;
+    const logoPng = logoUrl ? await getLogoPng(logoUrl) : null;
+    const content = await buildReceiptPdf(order, ctx.store, { settings: ctx.receipt, logoPng });
     return [{ filename: `Receipt-${order.number}.pdf`, content, contentType: "application/pdf" }];
   } catch (e) {
     console.error(`[notifications] receipt PDF for ${order.number} failed — sending without it`, e);
@@ -52,7 +58,7 @@ export async function notifyOrderPlaced(orderNumber: string) {
   const [order, ctx] = await Promise.all([loadOrder({ number: orderNumber }), getMessageContext()]);
   if (!order || order.source === "RECORDED") return; // a sale recorded by hand has no customer to email and isn't announced
   const vars = orderVars(order, ctx);
-  const attachments = await receiptAttachments(order, ctx.store);
+  const attachments = await receiptAttachments(order, ctx);
 
   // Independent of each other, so sent together — with a real mail server each send is a network
   // round trip, and the customer is waiting on the checkout page for all of them.
@@ -122,7 +128,7 @@ export async function notifyOrderStage(
   if (!toCustomer && !toBrand) return { customerEmail: customerEmailOutcome(options.emailCustomer, null) };
 
   const vars = orderVars(order, ctx);
-  const attachments = await receiptAttachments(order, ctx.store);
+  const attachments = await receiptAttachments(order, ctx);
   const by = { updatedBy: actorLabel(actor), updatedAt: formatDhaka(new Date()) };
 
   const customer = toCustomer
@@ -162,7 +168,7 @@ export async function notifyAdvanceRecorded(orderId: string, actor: AdminActor, 
   if (!toCustomer && !toBrand) return { customerEmail: customerEmailOutcome(options.emailCustomer, null) };
 
   const vars = orderVars(order, ctx);
-  const attachments = await receiptAttachments(order, ctx.store);
+  const attachments = await receiptAttachments(order, ctx);
   const how = order.advanceMethod ? ` via ${METHOD_LABEL[order.advanceMethod] ?? order.advanceMethod}` : "";
 
   const customer = toCustomer
@@ -193,7 +199,7 @@ export async function notifyOrderUpdated(orderId: string, update: string, actor:
     key: "ADMIN_ORDER_UPDATE",
     vars: { ...orderVars(order, ctx), update, updatedBy: actorLabel(actor), updatedAt: formatDhaka(new Date()) },
     relatedOrderId: order.number,
-    attachments: await receiptAttachments(order, ctx.store),
+    attachments: await receiptAttachments(order, ctx),
   });
 }
 
@@ -202,7 +208,7 @@ export async function notifyCancellationRequested(orderId: string, reason: strin
   const [order, ctx] = await Promise.all([loadOrder({ id: orderId }), getMessageContext()]);
   if (!order || order.source === "RECORDED") return; // a sale recorded by hand has no customer to email and isn't announced
   const vars = { ...orderVars(order, ctx), reason: reason.trim() || "No reason given" };
-  const attachments = await receiptAttachments(order, ctx.store);
+  const attachments = await receiptAttachments(order, ctx);
   await Promise.all([
     sendTemplatedEmail({ key: "ORDER_CANCELLATION_REQUESTED", to: order.email, vars, relatedOrderId: order.number, attachments }),
     sendTemplatedEmail({ key: "ADMIN_CANCELLATION_REQUEST", vars, relatedOrderId: order.number, attachments }),
@@ -218,7 +224,7 @@ export async function notifyOrderCancelled(orderId: string, update: string, acto
   const [order, ctx] = await Promise.all([loadOrder({ id: orderId }), getMessageContext()]);
   if (!order || order.source === "RECORDED") return { customerEmail: "SKIPPED" }; // a sale recorded by hand has no customer to email and isn't announced
   const vars = { ...orderVars(order, ctx), reason: order.cancellationReason?.trim() || "No reason given" };
-  const attachments = await receiptAttachments(order, ctx.store);
+  const attachments = await receiptAttachments(order, ctx);
   const [sent] = await Promise.all([
     sendTemplatedEmail({ key: "ORDER_CANCELLED", to: order.email, vars, relatedOrderId: order.number, attachments }),
     sendTemplatedEmail({
@@ -240,7 +246,7 @@ export async function notifyReturnRequested(orderId: string, orderItemIds: strin
     key: "ADMIN_RETURN_REQUEST",
     vars: { ...orderVars(order, ctx), returnItems: itemsList(returned), reason: reason.trim() || "No reason given" },
     relatedOrderId: order.number,
-    attachments: await receiptAttachments(order, ctx.store),
+    attachments: await receiptAttachments(order, ctx),
   });
 }
 

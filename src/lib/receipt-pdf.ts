@@ -8,6 +8,7 @@ import { CUSTOMER_STATUS_SHORT } from "@/lib/order-status";
 import { orderPayment, paymentMethodLabel, paymentStatusLabel } from "@/lib/message-vars";
 import type { Order, OrderItem } from "@/generated/prisma/client";
 import type { StoreInfo } from "@/lib/store-settings";
+import { DEFAULT_RECEIPT_SETTINGS, fillReceiptText, receiptTextVars, type ReceiptSettings } from "@/lib/receipt-settings";
 
 /**
  * The receipt as a PDF — the same document as the printable page at /admin/orders/[id]/receipt, but
@@ -156,8 +157,14 @@ function drawMonogram(doc: PDFKit.PDFDocument, x: number, y: number, scale: numb
   doc.restore();
 }
 
+/** What the receipt is drawn with besides the order and the store: its wording and labels, and the logo picture (a PNG or JPEG) when it shows one. */
+export type ReceiptPdfLook = { settings?: ReceiptSettings; logoPng?: Buffer | null };
+
 /** Builds the receipt PDF for an order. Throws on failure — callers decide whether that matters. */
-export function buildReceiptPdf(order: ReceiptOrder, store: StoreInfo): Promise<Buffer> {
+export function buildReceiptPdf(order: ReceiptOrder, store: StoreInfo, look: ReceiptPdfLook = {}): Promise<Buffer> {
+  const settings = look.settings ?? DEFAULT_RECEIPT_SETTINGS;
+  const L = settings.labels;
+  const words = receiptTextVars(store, order.number);
   const fonts = loadFonts();
   const doc = new PDFDocument({
     size: "A4",
@@ -166,7 +173,7 @@ export function buildReceiptPdf(order: ReceiptOrder, store: StoreInfo): Promise<
     // (its typings only list a path), so the cast is only for the type checker.
     font: fonts.latin as unknown as string,
     info: {
-      Title: `Receipt ${order.number}`,
+      Title: `${settings.title} ${order.number}`,
       Author: store.name,
       Subject: `Order #${order.number}`,
     },
@@ -187,10 +194,14 @@ export function buildReceiptPdf(order: ReceiptOrder, store: StoreInfo): Promise<
 
   const rule = (at: number, color = LINE) => doc.moveTo(left, at).lineTo(right, at).lineWidth(0.7).strokeColor(color).stroke();
 
-  // ---- header: brand on the left, store details on the right
-  drawMonogram(doc, left, y - 2, 0.62);
-  p.text("INVERTED", left + 66, y + 6, { size: 11, bold: true, spacing: 1.2 });
-  p.text("CRAYON", left + 66, y + 20, { size: 11, bold: true, color: "#ff2d84", spacing: 1.2 });
+  // ---- header: brand on the left (the uploaded logo, the drawn monogram, or nothing), store details on the right
+  if (settings.logo === "brand" && look.logoPng) {
+    doc.image(look.logoPng, left, y - 2, { fit: [170, 40] });
+  } else if (settings.logo !== "none") {
+    drawMonogram(doc, left, y - 2, 0.62);
+    p.text("INVERTED", left + 66, y + 6, { size: 11, bold: true, spacing: 1.2 });
+    p.text("CRAYON", left + 66, y + 20, { size: 11, bold: true, color: "#ff2d84", spacing: 1.2 });
+  }
   let sy = y;
   p.text(store.name, right, sy, { size: 10, bold: true, align: "right" });
   for (const line of [store.address, store.email, store.phone]) {
@@ -202,12 +213,12 @@ export function buildReceiptPdf(order: ReceiptOrder, store: StoreInfo): Promise<
 
   // ---- title and order meta
   y += 18;
-  p.text("RECEIPT", left, y, { size: 24, bold: true, spacing: 1 });
-  p.text(`Order #${order.number}`, left, y + 30, { size: 10, color: MUTED });
+  p.text(settings.title.toUpperCase(), left, y, { size: 24, bold: true, spacing: 1 });
+  p.text(`${L.order} #${order.number}`, left, y + 30, { size: 10, color: MUTED });
   const metaRows: [string, string][] = [
-    ["Issued", issuedAt(order.createdAt)],
-    ["Order status", CUSTOMER_STATUS_SHORT[order.status]],
-    ["Payment", `${paymentMethodLabel(order)} · ${paymentStatusLabel(order)}`],
+    [L.issued, issuedAt(order.createdAt)],
+    [L.orderStatus, CUSTOMER_STATUS_SHORT[order.status]],
+    [L.payment, `${paymentMethodLabel(order)} · ${paymentStatusLabel(order)}`],
   ];
   let my = y + 2;
   for (const [label, value] of metaRows) {
@@ -223,8 +234,8 @@ export function buildReceiptPdf(order: ReceiptOrder, store: StoreInfo): Promise<
   y += 16;
   const colWidth = contentWidth / 2 - 14;
   const rightColX = left + contentWidth / 2 + 14;
-  p.text("BILLED TO", left, y, { size: 8.5, bold: true, color: FAINT, spacing: 1.2 });
-  p.text("SHIP TO", rightColX, y, { size: 8.5, bold: true, color: FAINT, spacing: 1.2 });
+  p.text(L.billedTo.toUpperCase(), left, y, { size: 8.5, bold: true, color: FAINT, spacing: 1.2 });
+  p.text(L.shipTo.toUpperCase(), rightColX, y, { size: 8.5, bold: true, color: FAINT, spacing: 1.2 });
   let ly = y + 15;
   let ry = y + 15;
   ly = p.paragraph(order.shippingFullName, left, ly, colWidth, { size: 10, bold: true });
@@ -251,11 +262,11 @@ export function buildReceiptPdf(order: ReceiptOrder, store: StoreInfo): Promise<
   const itemWidth = cols.variant - cols.item - 10;
   const variantWidth = cols.qty - cols.variant - 28;
   const drawTableHead = (at: number) => {
-    p.text("ITEM", cols.item, at, { size: 8.5, bold: true, color: FAINT, spacing: 1 });
-    p.text("VARIANT", cols.variant, at, { size: 8.5, bold: true, color: FAINT, spacing: 1 });
-    p.text("QTY", cols.qty, at, { size: 8.5, bold: true, color: FAINT, spacing: 1, align: "right" });
-    p.text("UNIT PRICE", cols.unit, at, { size: 8.5, bold: true, color: FAINT, spacing: 1, align: "right" });
-    p.text("TOTAL", cols.total, at, { size: 8.5, bold: true, color: FAINT, spacing: 1, align: "right" });
+    p.text(L.item.toUpperCase(), cols.item, at, { size: 8.5, bold: true, color: FAINT, spacing: 1 });
+    p.text(L.variant.toUpperCase(), cols.variant, at, { size: 8.5, bold: true, color: FAINT, spacing: 1 });
+    p.text(L.qty.toUpperCase(), cols.qty, at, { size: 8.5, bold: true, color: FAINT, spacing: 1, align: "right" });
+    p.text(L.unitPrice.toUpperCase(), cols.unit, at, { size: 8.5, bold: true, color: FAINT, spacing: 1, align: "right" });
+    p.text(L.lineTotal.toUpperCase(), cols.total, at, { size: 8.5, bold: true, color: FAINT, spacing: 1, align: "right" });
     rule(at + 14, "#bdbdc2");
     return at + 24;
   };
@@ -282,15 +293,15 @@ export function buildReceiptPdf(order: ReceiptOrder, store: StoreInfo): Promise<
 
   // ---- totals
   const discount = toNumber(order.discountAmount);
-  const totalsRows: [string, string, boolean][] = [["Subtotal", formatTaka(toNumber(order.subtotal)), false]];
+  const totalsRows: [string, string, boolean][] = [[L.subtotal, formatTaka(toNumber(order.subtotal)), false]];
   if (discount > 0 || order.discountCode) {
     totalsRows.push([
-      `Coupon${order.discountCode ? ` · ${order.discountCode}` : ""}`,
+      `${L.coupon}${order.discountCode ? ` · ${order.discountCode}` : ""}`,
       discount > 0 ? `-${formatTaka(discount)}` : "Free delivery",
       false,
     ]);
   }
-  totalsRows.push(["Delivery fee", formatTaka(toNumber(order.shippingCost)), false]);
+  totalsRows.push([L.deliveryFee, formatTaka(toNumber(order.shippingCost)), false]);
   const pay = orderPayment(order);
   const blockHeight = totalsRows.length * 17 + 34 + (order.isPreorder ? 34 : 0) + 90 + (pay.hasAdvance ? 20 : 0) + (pay.paidInFull || pay.hasAdvance ? 24 : 0);
   if (y + blockHeight > bottomLimit) {
@@ -306,38 +317,70 @@ export function buildReceiptPdf(order: ReceiptOrder, store: StoreInfo): Promise<
   }
   doc.moveTo(tLeft, y + 1).lineTo(right, y + 1).lineWidth(0.9).strokeColor(INK).stroke();
   y += 9;
-  p.text("TOTAL", tLeft, y, { size: 13, bold: true, spacing: 0.8 });
+  p.text(L.total.toUpperCase(), tLeft, y, { size: 13, bold: true, spacing: 0.8 });
   p.text(formatTaka(toNumber(order.total)), right, y - 1, { size: 15, bold: true, align: "right" });
   y += 26;
   // What has been paid: an advance, then either "paid in full" or what is still due on delivery.
   if (pay.hasAdvance) {
-    p.text(`Advance paid${order.advancePaidAt ? ` · ${order.advancePaidAt.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })}` : ""}`, tLeft, y, { size: 10, color: MUTED });
+    p.text(`${L.advancePaid}${order.advancePaidAt ? ` · ${order.advancePaidAt.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })}` : ""}`, tLeft, y, { size: 10, color: MUTED });
     p.text(`-${formatTaka(pay.advance)}`, right, y, { size: 10, align: "right" });
     y += 17;
   }
   if (pay.paidInFull) {
-    p.text("PAID IN FULL", tLeft, y, { size: 10, bold: true, spacing: 0.6 });
+    p.text(L.paidInFull.toUpperCase(), tLeft, y, { size: 10, bold: true, spacing: 0.6 });
     y += 20;
   } else if (pay.hasAdvance) {
-    p.text("BALANCE DUE ON DELIVERY", tLeft, y, { size: 10, bold: true, spacing: 0.4 });
+    p.text(L.balanceDue.toUpperCase(), tLeft, y, { size: 10, bold: true, spacing: 0.4 });
     p.text(formatTaka(pay.balanceDue), right, y, { size: 11, bold: true, align: "right" });
     y += 20;
   }
-  if (order.isPreorder) {
+  const preorderNote = fillReceiptText(settings.preorderNote, words);
+  if (order.isPreorder && preorderNote) {
     doc.moveTo(tLeft, y - 4).lineTo(right, y - 4).lineWidth(0.6).dash(2, { space: 2 }).strokeColor(LINE).stroke().undash();
-    y = p.paragraph("Preorder Now and Our Sales Agent Will Reach Out.", tLeft, y + 2, 230, { size: 9.5, color: MUTED });
+    y = p.paragraph(preorderNote, tLeft, y + 2, 230, { size: 9.5, color: MUTED });
     y += 4;
   }
 
-  // ---- footer
-  y = Math.max(y + 24, doc.page.height - PAGE_MARGIN - 70);
-  rule(y);
-  p.text("Thanks for standing out.", left + contentWidth / 2, y + 16, { size: 14, bold: true, align: "center" });
-  p.text(`Questions about this order? ${store.email} · ${store.phone}`, left + contentWidth / 2, y + 38, {
-    size: 9,
-    color: FAINT,
-    align: "center",
-  });
+  // ---- the owner's own note (a return or exchange policy, say), across the page under the totals
+  const note = fillReceiptText(settings.note, words);
+  if (note) {
+    const noteLines = note.split("\n").flatMap((l) => p.wrap(l, contentWidth, 9.5));
+    const noteHeight = noteLines.length * 13.5 + 24;
+    if (y + noteHeight > bottomLimit) {
+      doc.addPage();
+      y = PAGE_MARGIN;
+    }
+    y += 16;
+    rule(y, "#ececef");
+    y += 12;
+    for (const l of noteLines) {
+      if (l) p.text(l, left, y, { size: 9.5, color: MUTED });
+      y += 13.5;
+    }
+  }
+
+  // ---- footer (long lines wrap, centred)
+  const thanksLines = fillReceiptText(settings.thanks, words) ? p.wrap(fillReceiptText(settings.thanks, words), contentWidth, 14, true) : [];
+  const questionLines = fillReceiptText(settings.questions, words) ? p.wrap(fillReceiptText(settings.questions, words), contentWidth, 9) : [];
+  if (thanksLines.length || questionLines.length) {
+    const footerHeight = 16 + thanksLines.length * 18 + (thanksLines.length ? 4 : 0) + questionLines.length * 12.5 + 12;
+    y = Math.max(y + 24, doc.page.height - PAGE_MARGIN - Math.max(70, footerHeight));
+    if (y + footerHeight > doc.page.height - PAGE_MARGIN + 8) {
+      doc.addPage();
+      y = PAGE_MARGIN;
+    }
+    rule(y);
+    let fy = y + 16;
+    for (const l of thanksLines) {
+      p.text(l, left + contentWidth / 2, fy, { size: 14, bold: true, align: "center" });
+      fy += 18;
+    }
+    if (thanksLines.length) fy += 4;
+    for (const l of questionLines) {
+      p.text(l, left + contentWidth / 2, fy, { size: 9, color: FAINT, align: "center" });
+      fy += 12.5;
+    }
+  }
 
   doc.end();
   return finished;

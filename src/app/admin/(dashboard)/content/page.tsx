@@ -8,10 +8,12 @@ import { DEFAULT_GENDER_CARDS, type GenderCardsData } from "@/lib/gender-cards-d
 import { DEFAULT_MARQUEE, type MarqueeData } from "@/lib/marquee-defaults";
 import { getTemplateConfigs } from "@/lib/messages";
 import { CMS_EMAIL_KEYS } from "@/lib/message-templates";
+import { getReceiptSettings } from "@/lib/receipt-config";
+import { getStoreInfo } from "@/lib/store-settings";
 
 export default async function AdminContentPage() {
   await requireAdminPage("content");
-  const [heroBlock, featuredBlock, menHeroBlock, womenHeroBlock, genderCardsBlock, marqueeBlock, products, templateConfigs] =
+  const [heroBlock, featuredBlock, menHeroBlock, womenHeroBlock, genderCardsBlock, marqueeBlock, products, templateConfigs, receipt, store] =
     await Promise.all([
       db.contentBlock.findUnique({ where: { key: "home_hero" } }),
       db.contentBlock.findUnique({ where: { key: "home_featured_drop" } }),
@@ -21,6 +23,8 @@ export default async function AdminContentPage() {
       db.contentBlock.findUnique({ where: { key: "home_marquee" } }),
       db.product.findMany({ where: { status: "ACTIVE" }, select: { id: true, title: true }, orderBy: { title: "asc" } }),
       getTemplateConfigs(),
+      getReceiptSettings(),
+      getStoreInfo(),
     ]);
   // Only the order emails and the preorder emails are edited from here; the rest of the messages stay on the Templates page.
   const orderEmails = Object.fromEntries(CMS_EMAIL_KEYS.map((k) => [k, templateConfigs[k]]));
@@ -47,6 +51,8 @@ export default async function AdminContentPage() {
       genderCards={genderCards}
       marquee={marquee}
       orderEmails={orderEmails}
+      receipt={receipt}
+      store={store}
     />
   );
 }

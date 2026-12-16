@@ -55,7 +55,7 @@ export async function makeThumb(input: Uint8Array): Promise<Buffer> {
 export const thumbFailures = new Map<string, string>();
 
 /** The bytes of a photo's original; throws with a plain reason when it can't be had (a host we won't fetch from, a dead link, too big). */
-async function readOriginal(url: string): Promise<Buffer> {
+export async function readOriginal(url: string): Promise<Buffer> {
   const u = url.trim();
   // The oldest uploads were stored inline as data: URLs — the bytes are already here.
   const inline = u.match(/^data:image\/(?:png|jpe?g|webp|gif|avif);base64,(.+)$/i);

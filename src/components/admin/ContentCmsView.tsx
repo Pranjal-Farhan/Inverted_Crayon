@@ -23,6 +23,9 @@ import type { GenderHeroData } from "@/lib/gender-hero-defaults";
 import type { GenderCardsData } from "@/lib/gender-cards-defaults";
 import { MARQUEE_MIN_LINES, MARQUEE_MAX_LINES, type MarqueeData } from "@/lib/marquee-defaults";
 import { Panel } from "@/components/admin/Panel";
+import { ReceiptEditor } from "@/components/admin/ReceiptEditor";
+import type { ReceiptSettings } from "@/lib/receipt-settings";
+import type { StoreInfo } from "@/lib/store-info-defaults";
 
 /** The Order emails and Preorder emails sections save through the Content CMS's own (admin-only) actions. */
 const ORDER_EMAIL_ACTIONS: EditorActions = {
@@ -42,6 +45,7 @@ const SECTIONS = [
   ["category-cards", "Category cards"],
   ["order-emails", "Order emails"],
   ["preorder-emails", "Preorder emails"],
+  ["receipt", "Receipt"],
 ] as const;
 
 export function ContentCmsView({
@@ -54,6 +58,8 @@ export function ContentCmsView({
   genderCards,
   marquee,
   orderEmails,
+  receipt,
+  store,
 }: {
   hero: HeroData;
   featuredProductId: string | null;
@@ -65,6 +71,9 @@ export function ContentCmsView({
   marquee: MarqueeData;
   /** The order emails' current subject, message and on/off switch, by template key. */
   orderEmails: Record<string, EditorConfig>;
+  /** The receipt's wording, labels and logo choice, and the store's details at the top of it. */
+  receipt: ReceiptSettings;
+  store: StoreInfo;
 }) {
   const [data, setData] = useState(hero);
   const [productId, setProductId] = useState(featuredProductId ?? "");
@@ -267,8 +276,8 @@ export function ContentCmsView({
 
       <Panel title="Brand identity" id="brand">
         <p className="mb-3 text-[13px] text-muted">
-          The logo and brand name show up in the header, footer, and print receipts. Leave the logo empty to keep the
-          default drawn monogram.
+          The logo and brand name show up in the header and footer (and on receipts, if you choose the uploaded logo
+          under Receipt, below). Leave the logo empty to keep the default drawn monogram.
         </p>
         <div className="mb-3.5">
           <label className="font-label mb-1 block text-[12px] tracking-[1px] text-muted">Logo image</label>
@@ -816,6 +825,27 @@ export function ContentCmsView({
             <TemplateEditor key={key} def={TEMPLATE_BY_KEY[key]} initial={orderEmails[key]} actions={ORDER_EMAIL_ACTIONS} collapsible />
           ))}
         </div>
+      </Panel>
+
+      <Panel title="Receipt" id="receipt" className="mt-4.5">
+        <p className="mb-1 max-w-[78ch] text-[13px] text-muted">
+          What every order receipt says — the page you print from an order, the PDF attached to the order emails, and the
+          text receipt in the team&apos;s emails. Change the wording, rename the labels in the table and totals, choose the logo, and
+          set the store&apos;s details at the top; the preview shows the receipt as it will look. Receipts are drawn
+          from these settings each time one is opened or sent, so a change applies to every receipt from then on,
+          including those of orders already placed.
+        </p>
+        <p className="mb-3.5 max-w-[78ch] text-[12px] text-muted-2">
+          To change a single order&apos;s receipt (its items, prices or address), edit the order itself.
+        </p>
+        <ReceiptEditor
+          initial={receipt}
+          store={store}
+          brandLogoUrl={data.logoImageUrl}
+          uploadingLogo={uploading === "logo"}
+          onUploadLogo={handleLogoFile}
+          onRemoveLogo={() => persist({ ...data, logoImageUrl: null })}
+        />
       </Panel>
     </div>
   );

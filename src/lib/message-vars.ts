@@ -3,6 +3,7 @@ import { formatTaka, toNumber } from "@/lib/money";
 import { receiptAddressLines } from "@/lib/order-address";
 import { ADMIN_STATUS_LABEL } from "@/lib/order-status";
 import { paymentView, stageOfStatus, type PaymentView } from "@/lib/order-stages";
+import { DEFAULT_RECEIPT_SETTINGS, fillReceiptText, receiptTextVars, type ReceiptSettings } from "@/lib/receipt-settings";
 import type { Order, OrderItem } from "@/generated/prisma/client";
 import type { StoreInfo } from "@/lib/store-settings";
 
@@ -115,43 +116,61 @@ export function shippingAddressText(order: Order): string {
   return receiptAddressLines(order).join("\n") || "—";
 }
 
-/** A plain-text receipt — emails here are text-only, so this is the itemised receipt that travels in the body. */
-export function receiptText(order: OrderWithItems, storeName: string): string {
+/**
+ * A plain-text receipt — emails here are text-only, so this is the itemised receipt that travels in the body. It uses the
+ * receipt's wording and labels (Content CMS → Receipt), and ends with the owner's extra note when there is one.
+ */
+export function receiptText(
+  order: OrderWithItems,
+  storeName: string,
+  settings: ReceiptSettings = DEFAULT_RECEIPT_SETTINGS,
+  store?: StoreInfo,
+): string {
+  const L = settings.labels;
+  const words = receiptTextVars(store ?? { name: storeName, email: "", phone: "", address: "" }, order.number);
   const discount = toNumber(order.discountAmount);
   const shipping = toNumber(order.shippingCost);
   const lines = [
-    `RECEIPT — ${storeName}`,
-    `Order #${order.number} · ${formatDhaka(order.createdAt)}`,
-    `Payment: ${paymentMethodLabel(order)} · ${paymentStatusLabel(order)}`,
+    `${settings.title.toUpperCase()} — ${storeName}`,
+    `${L.order} #${order.number} · ${formatDhaka(order.createdAt)}`,
+    `${L.payment}: ${paymentMethodLabel(order)} · ${paymentStatusLabel(order)}`,
     "",
     "ITEMS",
     itemsList(order.items),
     "",
-    `Subtotal: ${formatTaka(toNumber(order.subtotal))}`,
+    `${L.subtotal}: ${formatTaka(toNumber(order.subtotal))}`,
   ];
   if (order.discountCode) {
     lines.push(
-      discount > 0 ? `Coupon ${order.discountCode}: −${formatTaka(discount)}` : `Coupon ${order.discountCode}: free delivery`,
+      discount > 0
+        ? `${L.coupon} ${order.discountCode}: −${formatTaka(discount)}`
+        : `${L.coupon} ${order.discountCode}: free delivery`,
     );
   }
-  // (A sale recorded by hand says "Delivery fee" without an area: its area was a placeholder on older sales, and the receipts leave it out.)
-  const area = order.source === "RECORDED" ? "Delivery fee" : `Delivery fee (${SHIPPING_ZONE_LABEL[order.shippingZone] ?? order.shippingZone})`;
-  lines.push(`${area}: ${shipping === 0 ? "Free" : formatTaka(shipping)}`, `TOTAL: ${formatTaka(toNumber(order.total))}`);
+  // (A sale recorded by hand says the delivery fee without an area: its area was a placeholder on older sales, and the receipts leave it out.)
+  const area = order.source === "RECORDED" ? L.deliveryFee : `${L.deliveryFee} (${SHIPPING_ZONE_LABEL[order.shippingZone] ?? order.shippingZone})`;
+  lines.push(`${area}: ${shipping === 0 ? "Free" : formatTaka(shipping)}`, `${L.total.toUpperCase()}: ${formatTaka(toNumber(order.total))}`);
   // An advance shows what has come in and what is left; a paid order says so. (An unpaid order with
   // no advance stays as it was — its Payment line above already says it is due on delivery.)
   const pay = orderPayment(order);
   if (pay.hasAdvance) {
-    lines.push(`Advance paid: ${formatTaka(pay.advance)}${order.advancePaidAt ? ` (${formatDhaka(order.advancePaidAt)})` : ""}`);
+    lines.push(`${L.advancePaid}: ${formatTaka(pay.advance)}${order.advancePaidAt ? ` (${formatDhaka(order.advancePaidAt)})` : ""}`);
   }
-  if (pay.paidInFull) lines.push("PAID IN FULL");
-  else if (pay.hasAdvance) lines.push(`BALANCE DUE ON DELIVERY: ${formatTaka(pay.balanceDue)}`);
-  if (order.isPreorder) lines.push("", PREORDER_NOTE);
+  if (pay.paidInFull) lines.push(L.paidInFull.toUpperCase());
+  else if (pay.hasAdvance) lines.push(`${L.balanceDue.toUpperCase()}: ${formatTaka(pay.balanceDue)}`);
+  const preorderNote = fillReceiptText(settings.preorderNote, words);
+  if (order.isPreorder && preorderNote) lines.push("", preorderNote);
+  const note = fillReceiptText(settings.note, words);
+  if (note) lines.push("", note);
   return lines.join("\n");
 }
 
 /** Everything an order-related template can refer to. Extra keys are harmless — each template only
  * uses (and the editor only allows) the placeholders it declares. */
-export function orderVars(order: OrderWithItems, ctx: { origin: string; store: StoreInfo }): Record<string, string> {
+export function orderVars(
+  order: OrderWithItems,
+  ctx: { origin: string; store: StoreInfo; /** The receipt's wording — left out, the original wording is used. */ receipt?: ReceiptSettings },
+): Record<string, string> {
   const pay = orderPayment(order);
   return {
     orderNumber: order.number,
@@ -175,7 +194,7 @@ export function orderVars(order: OrderWithItems, ctx: { origin: string; store: S
     location: [order.shippingArea, order.shippingDistrict].map((p) => p.trim()).filter(Boolean).join(", ") || "—",
     preorderNote: order.isPreorder ? PREORDER_NOTE : "",
     nextSteps: order.isPreorder ? PREORDER_NOTE : "We'll email you when it ships.",
-    receipt: receiptText(order, ctx.store.name),
+    receipt: receiptText(order, ctx.store.name, ctx.receipt, ctx.store),
     // A sale recorded by hand has no page on the site (those lookups only find website orders), so its link is the shop itself.
     orderUrl: order.source === "RECORDED" ? ctx.origin : `${ctx.origin}/order/${order.number}`,
     adminOrderUrl: `${ctx.origin}/admin/orders/${order.id}`,

@@ -4,6 +4,8 @@ import { sendMail } from "@/lib/mail";
 import type { EmailAttachment } from "@/lib/email-provider";
 import { getSiteOrigin, PRODUCTION_SITE_URL } from "@/lib/site-url";
 import { getStoreInfo, type StoreInfo } from "@/lib/store-settings";
+import { getReceiptSettings } from "@/lib/receipt-config";
+import type { ReceiptSettings } from "@/lib/receipt-settings";
 import {
   TEMPLATES,
   TEMPLATE_BY_KEY,
@@ -56,16 +58,16 @@ export async function getTemplateConfig(key: TemplateKey): Promise<TemplateConfi
   return (await getTemplateConfigs())[key];
 }
 
-/** The store's details and the site's own address — what message variables are built against. */
-export async function getMessageContext(): Promise<{ store: StoreInfo; origin: string }> {
-  const store = await getStoreInfo();
+/** The store's details, the site's own address and the receipt's wording — what message variables are built against. */
+export async function getMessageContext(): Promise<{ store: StoreInfo; origin: string; receipt: ReceiptSettings }> {
+  const [store, receipt] = await Promise.all([getStoreInfo(), getReceiptSettings()]);
   let origin = PRODUCTION_SITE_URL;
   try {
     origin = await getSiteOrigin();
   } catch {
     // no request context (a script or background job) — the production address is the right fallback
   }
-  return { store, origin };
+  return { store, origin, receipt };
 }
 
 /** The store-wide placeholders every message gets for free. */
