@@ -36,7 +36,7 @@ export const PLACEHOLDERS = {
   subtotal: "The items' total before discount and delivery",
   discount: "The coupon discount taken off (৳0 if none)",
   couponCode: "The coupon code used (— if none)",
-  shippingCost: "The delivery charge",
+  shippingCost: "The delivery fee",
   total: "The order total",
   shippingAddress: "The delivery address, over two lines",
   shippingZone: "Inside Dhaka or Outside Dhaka",
@@ -580,7 +580,7 @@ export const SAMPLE_VALUES: Record<PlaceholderName, string> = {
   preorderNote: "Preorder Now and Our Sales Agent Will Reach Out.",
   nextSteps: "We'll email you when it ships.",
   receipt:
-    "RECEIPT — Inverted Crayon\nOrder #IC-20261015-123456 · 15 Oct 2026, 14:03\nPayment: Cash on delivery · Advance paid\n\nITEMS\n• 2 × Crown Straight Jeans (S / Black) — ৳1,050 each = ৳2,100\n• 1 × Marker Logo Hoodie (M / Lime) — ৳2,450\n\nSubtotal: ৳4,550\nCoupon INVERT10: −৳150\nShipping (Inside Dhaka): ৳60\nTOTAL: ৳4,460\nAdvance paid: ৳500\nBALANCE DUE: ৳3,960",
+    "RECEIPT — Inverted Crayon\nOrder #IC-20261015-123456 · 15 Oct 2026, 14:03\nPayment: Cash on delivery · Advance paid\n\nITEMS\n• 2 × Crown Straight Jeans (S / Black) — ৳1,050 each = ৳2,100\n• 1 × Marker Logo Hoodie (M / Lime) — ৳2,450\n\nSubtotal: ৳4,550\nCoupon INVERT10: −৳150\nDelivery fee (Inside Dhaka): ৳60\nTOTAL: ৳4,460\nAdvance paid: ৳500\nBALANCE DUE: ৳3,960",
   advancePaid: "৳500",
   balanceDue: "৳3,960",
   paymentSummary: "Advance paid: ৳500. Balance to pay on delivery: ৳3,960.",

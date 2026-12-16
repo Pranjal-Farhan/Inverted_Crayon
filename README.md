@@ -125,9 +125,9 @@ No advance payment is ever shown to or charged against the customer — the old 
 
 > **bKash / card checkout is currently commented out.** `CheckoutView.tsx` only ever offers **Cash on delivery**, and `placeOrder()` rejects a direct `BKASH`/`SSLCOMMERZ` submission server-side too — both reversibly, pending re-enabling. COD works for every cart, preorders included.
 
-## Delivery charges — set per product
+## Delivery fee — set for the store, or per product
 
-Delivery cost is set on each product, in its editor: **Delivery charge ৳ (Inside/Outside Dhaka)** — the real cost to ship an item genuinely varies product to product. A box left blank uses the standard rate (৳60 inside Dhaka, ৳120 outside; shown as the placeholder in the box). There is no shipping tab in Settings. When a cart mixes several products with their own charges, the highest applies (they ship together as one shipment); `resolveShippingCost()` (`src/lib/shipping.ts`) is the one place both the checkout page and the server's actual charge compute this from, so the number shown always matches what's billed.
+The **standard delivery fee** is set in `/admin/settings` → **Delivery** (admin only): one box for **Inside Dhaka** and one for **Outside Dhaka** (৳60 and ৳120 until you change them; enter 0 for free delivery in an area). It is what a customer pays at checkout for the area they pick, it is added to the order total, and it shows on the receipts, the PDF and the emails' text receipt as the **Delivery fee** (not "Shipping"). Orders already placed keep the fee they were charged. A single product can have its own fee, in its editor: **Delivery fee ৳ (Inside/Outside Dhaka)** — the real cost to ship an item genuinely varies product to product; a box left blank uses the standard fee (shown as the placeholder in the box). When a cart mixes several products with their own charges, the highest applies (they ship together as one shipment); `resolveShippingCost()` (`src/lib/shipping.ts`) is the one place both the checkout page and the server's actual charge compute this from, so the number shown always matches what's billed.
 
 ## Email setup (sending from your official mailbox)
 

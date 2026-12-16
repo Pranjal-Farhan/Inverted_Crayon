@@ -115,7 +115,7 @@ export function OrderCard({ order, showGuestTag = false }: { order: OrderForCard
             {order.discountCode ? ` (${order.discountCode})` : ""}
           </span>
         )}
-        {order.shippingCost !== undefined && <span className="text-muted">Delivery {formatTaka(num(order.shippingCost))}</span>}
+        {order.shippingCost !== undefined && <span className="text-muted">Delivery fee {formatTaka(num(order.shippingCost))}</span>}
         <span className="ml-auto text-[15px] text-lime">{formatTaka(num(order.total))}</span>
       </div>
 

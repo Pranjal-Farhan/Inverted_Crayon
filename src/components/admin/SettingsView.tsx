@@ -1,24 +1,27 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { saveStoreInfo, saveChatWidgetSettings } from "@/actions/admin-settings";
+import { saveStoreInfo, saveChatWidgetSettings, saveDeliveryFees } from "@/actions/admin-settings";
 import { Panel } from "@/components/admin/Panel";
 import { StaffManager } from "@/components/admin/StaffManager";
 import { TwoFactorSetup } from "@/components/admin/TwoFactorSetup";
 import { ChangePasswordForm } from "@/components/admin/ChangePasswordForm";
 import type { ChatWidgetSettings, StoreInfo } from "@/lib/store-settings";
 
-const TABS = ["Store", "Roles", "Security", "Chat"] as const;
+const TABS = ["Store", "Delivery", "Roles", "Security", "Chat"] as const;
 
 export function SettingsView({
   storeInfo: initialInfo,
   chatWidget: initialChatWidget,
+  deliveryFees: initialFees,
   staff,
   selfId,
   twoFactorEnabled,
 }: {
   storeInfo: StoreInfo;
   chatWidget: ChatWidgetSettings;
+  /** The store's standard delivery fee per area, in taka. */
+  deliveryFees: { insideDhaka: number; outsideDhaka: number };
   staff: { id: string; email: string; name: string; role: "ADMIN" | "STAFF" }[];
   selfId: string;
   twoFactorEnabled: boolean;
@@ -26,6 +29,8 @@ export function SettingsView({
   const [tab, setTab] = useState<(typeof TABS)[number]>("Store");
   const [info, setInfo] = useState(initialInfo);
   const [chatWidget, setChatWidget] = useState(initialChatWidget);
+  const [fees, setFees] = useState({ insideDhaka: String(initialFees.insideDhaka), outsideDhaka: String(initialFees.outsideDhaka) });
+  const [feeError, setFeeError] = useState("");
   const [pending, startTransition] = useTransition();
   const [saved, setSaved] = useState(false);
 
@@ -43,6 +48,68 @@ export function SettingsView({
           </button>
         ))}
       </div>
+
+      {tab === "Delivery" && (
+        <Panel title="Delivery fee">
+          <p className="mb-3 max-w-[78ch] text-[13px] text-muted">
+            What a customer pays for delivery when they place an order. They pick Inside Dhaka or Outside Dhaka at checkout,
+            the fee is added to the order total, and it shows on the receipt as the <strong className="text-paper">Delivery fee</strong>.
+          </p>
+          <div className="grid max-w-[560px] grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {(
+              [
+                ["insideDhaka", "Inside Dhaka (৳)"],
+                ["outsideDhaka", "Outside Dhaka (৳)"],
+              ] as const
+            ).map(([key, label]) => (
+              <div key={key}>
+                <label htmlFor={`fee-${key}`} className="font-label mb-1 block text-[12px] tracking-[1px] text-muted">
+                  {label}
+                </label>
+                <input
+                  id={`fee-${key}`}
+                  name={`fee-${key}`}
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  inputMode="decimal"
+                  value={fees[key]}
+                  onChange={(e) => {
+                    setFees((f) => ({ ...f, [key]: e.target.value }));
+                    setFeeError("");
+                  }}
+                  className="w-full border border-line-2 bg-ink px-2.5 py-1.5 text-sm"
+                />
+              </div>
+            ))}
+          </div>
+          <ul className="mt-3 max-w-[78ch] list-disc space-y-1 pl-5 text-[12px] text-muted-2">
+            <li>Enter 0 for free delivery in that area.</li>
+            <li>
+              A product with its own delivery fee (Products → edit → Delivery fee) keeps it; when a bag has several, the highest one applies. This
+              is the fee for everything else.
+            </li>
+            <li>Orders already placed keep the fee they were charged. A free-delivery coupon still waives the fee.</li>
+          </ul>
+          {feeError && (
+            <p role="alert" className="mt-3 text-[13px] text-error">
+              {feeError}
+            </p>
+          )}
+          <SaveBtn
+            pending={pending}
+            saved={saved}
+            onClick={() =>
+              startTransition(async () => {
+                const r = await saveDeliveryFees(fees);
+                if (!r.ok) return setFeeError(r.error);
+                setFeeError("");
+                flashSaved();
+              })
+            }
+          />
+        </Panel>
+      )}
 
       {tab === "Roles" && <StaffManager users={staff} selfId={selfId} />}
 

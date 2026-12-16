@@ -1,4 +1,4 @@
-import { getStoreInfo, getChatWidgetSettings } from "@/lib/store-settings";
+import { getStoreInfo, getChatWidgetSettings, getShippingRates } from "@/lib/store-settings";
 import { db } from "@/lib/db";
 import { canAccessArea } from "@/lib/admin-areas";
 import { requireAdminPage } from "@/lib/admin-guard";
@@ -24,9 +24,10 @@ export default async function AdminSettingsPage() {
     );
   }
 
-  const [storeInfo, chatWidget, staff] = await Promise.all([
+  const [storeInfo, chatWidget, rates, staff] = await Promise.all([
     getStoreInfo(),
     getChatWidgetSettings(),
+    getShippingRates(),
     db.adminUser.findMany({
       orderBy: { createdAt: "asc" },
       select: { id: true, email: true, name: true, role: true, twoFactorEnabled: true },
@@ -39,6 +40,7 @@ export default async function AdminSettingsPage() {
     <SettingsView
       storeInfo={storeInfo}
       chatWidget={chatWidget}
+      deliveryFees={{ insideDhaka: rates.INSIDE_DHAKA.cost, outsideDhaka: rates.OUTSIDE_DHAKA.cost }}
       staff={staff}
       selfId={admin.id}
       twoFactorEnabled={self?.twoFactorEnabled ?? false}

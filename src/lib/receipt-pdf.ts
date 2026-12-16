@@ -290,7 +290,7 @@ export function buildReceiptPdf(order: ReceiptOrder, store: StoreInfo): Promise<
       false,
     ]);
   }
-  totalsRows.push(["Shipping", formatTaka(toNumber(order.shippingCost)), false]);
+  totalsRows.push(["Delivery fee", formatTaka(toNumber(order.shippingCost)), false]);
   const pay = orderPayment(order);
   const blockHeight = totalsRows.length * 17 + 34 + (order.isPreorder ? 34 : 0) + 90 + (pay.hasAdvance ? 20 : 0) + (pay.paidInFull || pay.hasAdvance ? 24 : 0);
   if (y + blockHeight > bottomLimit) {

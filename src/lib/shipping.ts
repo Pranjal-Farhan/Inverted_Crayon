@@ -2,6 +2,24 @@ import type { ShippingRates } from "@/lib/store-settings";
 
 export type ShippingZoneKey = keyof ShippingRates;
 
+/** The most a delivery fee can be set to. */
+export const MAX_DELIVERY_FEE = 100_000;
+
+/**
+ * Checks a delivery fee typed in Settings → Delivery. `label` is the zone's name, for the message. A fee of 0 is
+ * allowed (free delivery); a blank box is not — it would be a mistake, not a choice. At most two decimals.
+ */
+export function parseDeliveryFee(label: string, raw: unknown): { ok: true; fee: number } | { ok: false; error: string } {
+  const text = typeof raw === "number" ? String(raw) : typeof raw === "string" ? raw.trim() : "";
+  if (text === "") return { ok: false, error: `Enter the delivery fee for ${label} (0 for free delivery).` };
+  const n = Number(text);
+  if (!Number.isFinite(n)) return { ok: false, error: `The delivery fee for ${label} must be a number.` };
+  if (n < 0) return { ok: false, error: `The delivery fee for ${label} can't be negative.` };
+  if (n > MAX_DELIVERY_FEE) return { ok: false, error: `The delivery fee for ${label} can't be more than ৳${MAX_DELIVERY_FEE.toLocaleString("en-US")}.` };
+  if (Math.abs(Math.round(n * 100) - n * 100) > 1e-6) return { ok: false, error: `Use at most two decimals for the delivery fee for ${label}.` };
+  return { ok: true, fee: Math.round(n * 100) / 100 };
+}
+
 type DeliveryOverride = {
   deliveryChargeInsideDhaka: number | null;
   deliveryChargeOutsideDhaka: number | null;

@@ -105,7 +105,7 @@ export function CartDrawer() {
               <span>Subtotal</span>
               <span className="price">{formatTaka(subtotal)}</span>
             </div>
-            <p className="text-[12px] text-muted">Shipping &amp; taxes at checkout</p>
+            <p className="text-[12px] text-muted">Delivery fee at checkout</p>
             <Button href="/checkout" prefetch={false} className="mt-4" onClick={closeDrawer}>
               Checkout
             </Button>

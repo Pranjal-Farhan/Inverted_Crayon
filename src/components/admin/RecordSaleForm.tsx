@@ -287,7 +287,7 @@ export function RecordSaleForm({
           <input type="number" name="discount" min="0" step="0.01" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0" className={inputCls} />
         </Field>
         <div>
-          <Field label="DELIVERY CHARGED (৳)">
+          <Field label="DELIVERY FEE (৳)">
             <input
               type="number"
               name="deliveryCharge"

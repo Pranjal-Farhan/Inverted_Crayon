@@ -134,12 +134,12 @@ export default async function OrderReceiptPage({ params }: Props) {
             {(toNumber(order.discountAmount) > 0 || order.discountCode) && (
               <div className="flex justify-between py-1">
                 <span className="text-ink/60">Coupon{order.discountCode ? ` · ${order.discountCode}` : ""}</span>
-                {/* A free-delivery coupon takes nothing off the items — its effect is the shipping line below. */}
+                {/* A free-delivery coupon takes nothing off the items — its effect is the delivery fee line below. */}
                 <span>{toNumber(order.discountAmount) > 0 ? `-${formatTaka(toNumber(order.discountAmount))}` : "Free delivery"}</span>
               </div>
             )}
             <div className="flex justify-between py-1">
-              <span className="text-ink/60">Shipping</span>
+              <span className="text-ink/60">Delivery fee</span>
               <span>{formatTaka(toNumber(order.shippingCost))}</span>
             </div>
             <div className="mt-1.5 flex justify-between border-t border-ink/20 pt-2">

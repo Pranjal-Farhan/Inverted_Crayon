@@ -187,7 +187,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
               </div>
             )}
             <div className="mb-2 flex justify-between text-sm text-muted">
-              <span>Delivery</span>
+              <span>Delivery fee</span>
               <span>{formatTaka(toNumber(order.shippingCost))}</span>
             </div>
             <div className="flex justify-between text-paper">

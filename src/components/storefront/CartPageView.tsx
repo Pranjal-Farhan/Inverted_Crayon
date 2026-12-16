@@ -86,7 +86,7 @@ export function CartPageView() {
               <span className="price">{formatTaka(subtotal)}</span>
             </div>
             <div className="flex justify-between py-1.5 text-sm text-[#ddd]">
-              <span>Shipping</span>
+              <span>Delivery fee</span>
               <span className="text-muted">Calculated at checkout</span>
             </div>
             <div className="mt-2 flex justify-between border-t border-line pt-3">

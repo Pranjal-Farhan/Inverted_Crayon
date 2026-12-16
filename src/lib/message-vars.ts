@@ -134,8 +134,8 @@ export function receiptText(order: OrderWithItems, storeName: string): string {
       discount > 0 ? `Coupon ${order.discountCode}: −${formatTaka(discount)}` : `Coupon ${order.discountCode}: free delivery`,
     );
   }
-  // (A sale recorded by hand says "Delivery" without an area: its area was a placeholder on older sales, and the receipts leave it out.)
-  const area = order.source === "RECORDED" ? "Delivery" : `Shipping (${SHIPPING_ZONE_LABEL[order.shippingZone] ?? order.shippingZone})`;
+  // (A sale recorded by hand says "Delivery fee" without an area: its area was a placeholder on older sales, and the receipts leave it out.)
+  const area = order.source === "RECORDED" ? "Delivery fee" : `Delivery fee (${SHIPPING_ZONE_LABEL[order.shippingZone] ?? order.shippingZone})`;
   lines.push(`${area}: ${shipping === 0 ? "Free" : formatTaka(shipping)}`, `TOTAL: ${formatTaka(toNumber(order.total))}`);
   // An advance shows what has come in and what is left; a paid order says so. (An unpaid order with
   // no advance stays as it was — its Payment line above already says it is due on delivery.)

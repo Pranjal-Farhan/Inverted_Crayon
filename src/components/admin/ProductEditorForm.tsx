@@ -1174,7 +1174,7 @@ export function ProductEditorForm({
               <option value="NATIONWIDE">Free delivery — Nationwide</option>
             </select>
           </Field>
-          <Field label="Delivery charge ৳ — set it here per product; leave a box blank to use the standard rate">
+          <Field label="Delivery fee ৳ — set it here per product; leave a box blank to use the standard fee (Settings → Delivery)">
             <div className="flex gap-2">
               <input
                 type="number"

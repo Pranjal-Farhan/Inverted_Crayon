@@ -232,7 +232,7 @@ export function CheckoutView({
           </div>
         </Step>
 
-        <Step n={3} title="Shipping method">
+        <Step n={3} title="Delivery">
           <div className="flex flex-col gap-2">
             {ZONE_ORDER.map((z) => (
               <label
@@ -240,7 +240,7 @@ export function CheckoutView({
                 className={`flex items-center gap-2.5 border px-3.5 py-2.5 text-sm ${zone === z ? "border-lime" : "border-line-2"}`}
               >
                 <input type="radio" name="zone" checked={zone === z} onChange={() => setZone(z)} className="accent-lime" />
-                {rates[z].label} — {formatTaka(rates[z].cost)} · {rates[z].etaDays}
+                {rates[z].label} — {formatTaka(resolveShippingCost(cart.lines, z, rates))} delivery fee · {rates[z].etaDays}
               </label>
             ))}
           </div>
@@ -317,7 +317,7 @@ export function CheckoutView({
           </div>
         )}
         <div className="flex items-start justify-between gap-3 py-1.5 text-sm text-[#ddd]">
-          <span>Shipping ({rates[zone].label})</span>
+          <span>Delivery fee ({rates[zone].label})</span>
           {freeShipping ? (
             <span className="text-right">
               <FreeDeliveryTag id="checkout-shipping" shippingCost={regularShippingCost} size="sm" />
