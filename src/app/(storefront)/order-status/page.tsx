@@ -5,6 +5,7 @@ import { formatTaka, toNumber } from "@/lib/money";
 import { OrderTimeline } from "@/components/storefront/OrderTimeline";
 import { parseVariantLabel } from "@/lib/order-status";
 import { paymentView } from "@/lib/order-stages";
+import { deliveryEstimateSentence } from "@/lib/delivery-estimate";
 import { RATE_LIMITED_MESSAGE, RATE_LIMITS, consumeRateLimitForClient } from "@/lib/rate-limit";
 
 export const metadata: Metadata = { title: "Order status" };
@@ -74,7 +75,14 @@ export default async function OrderStatusPage({ searchParams }: Props) {
             </div>
           </div>
 
-          <p className="mt-4 text-sm text-muted">Estimated delivery {zoneLabel}.</p>
+          <p className="mt-4 text-sm text-muted">
+            {deliveryEstimateSentence({
+              zoneEstimate: zoneLabel ?? "",
+              isPreorder: order.isPreorder,
+              preorderShipMode: order.preorderShipMode,
+              hasInStockItems: order.items.some((i) => !i.isPreorder),
+            })}
+          </p>
           {order.trackingCourier && (
             <p className="mt-1 text-sm text-muted">
               Courier: {order.trackingCourier} · ref {order.trackingRef ?? "—"}

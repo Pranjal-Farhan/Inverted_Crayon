@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { formatTaka, toNumber } from "@/lib/money";
 import { Button } from "@/components/ui/Button";
+import { deliveryEstimateSentence } from "@/lib/delivery-estimate";
 
 export const metadata: Metadata = { title: "Order confirmed" };
 
@@ -42,7 +43,14 @@ export default async function OrderConfirmationPage({ params }: Props) {
         <span className="price text-xl">{formatTaka(toNumber(order.total))}</span>
       </div>
 
-      <p className="mt-4 text-sm text-muted">Estimated delivery {zoneLabel}.</p>
+      <p className="mt-4 text-sm text-muted">
+        {deliveryEstimateSentence({
+          zoneEstimate: zoneLabel,
+          isPreorder: order.isPreorder,
+          preorderShipMode: order.preorderShipMode,
+          hasInStockItems: order.items.some((i) => !i.isPreorder),
+        })}
+      </p>
       {order.isPreorder && (
         <p className="mt-1 text-sm text-yellow">
           Includes a preorder item — Preorder Now and Our Sales Agent Will Reach Out.{" "}
