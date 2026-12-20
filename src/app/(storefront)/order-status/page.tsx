@@ -1,3 +1,4 @@
+import { trackingText } from "@/lib/tracking-text";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
@@ -83,10 +84,8 @@ export default async function OrderStatusPage({ searchParams }: Props) {
               hasInStockItems: order.items.some((i) => !i.isPreorder),
             })}
           </p>
-          {order.trackingCourier && (
-            <p className="mt-1 text-sm text-muted">
-              Courier: {order.trackingCourier} · ref {order.trackingRef ?? "—"}
-            </p>
+          {trackingText(order.trackingCourier, order.trackingRef, "Courier: ") && (
+            <p className="mt-1 text-sm text-muted">{trackingText(order.trackingCourier, order.trackingRef, "Courier: ")}</p>
           )}
         </div>
       ) : (

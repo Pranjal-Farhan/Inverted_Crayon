@@ -65,8 +65,8 @@ export type StageChange = {
 
 /**
  * Puts an order at `target` — from any stage, forwards or back. `courier` / `trackingRef` are the
- * delivery details typed on the screen (only used for Shipped and Out for delivery; a website order
- * needs a tracking reference to be Shipped, so the customer can follow it).
+ * delivery details typed on the screen (only used for Shipped and Out for delivery; both are optional —
+ * an order can be Shipped with neither).
  */
 export async function changeOrderStage(
   orderId: string,
@@ -100,10 +100,6 @@ export async function changeOrderStage(
   const wantsTracking = target === "SHIPPED" || target === "OUT_FOR_DELIVERY";
   const courier = wantsTracking && input.courier !== undefined ? input.courier.trim() || null : order.trackingCourier;
   const trackingRef = wantsTracking && input.trackingRef !== undefined ? input.trackingRef.trim() || null : order.trackingRef;
-  if (target === "SHIPPED" && order.source === "ONLINE" && !trackingRef) {
-    // A recorded sale can be Shipped without a courier reference; a website order needs one so the customer can track it.
-    throw new UserError("Enter the tracking reference before setting the order to Shipped.");
-  }
 
   const patch = planStageChange(
     {

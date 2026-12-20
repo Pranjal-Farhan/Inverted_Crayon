@@ -1,3 +1,4 @@
+import { trackingText } from "@/lib/tracking-text";
 import Link from "next/link";
 import { formatTaka, toNumber } from "@/lib/money";
 import { StatusBadge } from "@/components/admin/StatusBadge";
@@ -132,10 +133,10 @@ export function OrderCard({ order, showGuestTag = false }: { order: OrderForCard
             Deliver to {order.shippingFullName}, {order.shippingPhone}, {order.shippingLine1}, {order.shippingArea}, {order.shippingDistrict} {order.shippingPostcode}
           </span>
         )}
-        {order.trackingCourier && (
+        {trackingText(order.trackingCourier, order.trackingRef) && (
           <span>
             {" · "}
-            {order.trackingCourier} · ref {order.trackingRef ?? "—"}
+            {trackingText(order.trackingCourier, order.trackingRef)}
           </span>
         )}
       </div>

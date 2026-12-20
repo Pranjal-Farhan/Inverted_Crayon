@@ -76,7 +76,7 @@ export function OrderActions({
   orderId: string;
   status: string;
   notes: string;
-  /** A sale recorded by hand can be Shipped without a tracking reference; it is emailed too, but only if an address was typed in. */
+  /** A sale recorded by hand is emailed on a stage change too, but only if an address was typed in. */
   source?: "ONLINE" | "RECORDED";
   courier: string | null;
   trackingRef: string | null;
@@ -135,7 +135,6 @@ export function OrderActions({
     setEmailCustomer(true);
   }
 
-  const needsRef = selected === "SHIPPED" && !recorded;
   const wantsTracking = selected === "SHIPPED" || selected === "OUT_FOR_DELIVERY";
   const movingBack = current !== null && selected !== null && stageIndex(selected) < stageIndex(current);
 
@@ -264,7 +263,7 @@ export function OrderActions({
                   </div>
                   <div>
                     <label className={smallLabel} htmlFor="stage-ref">
-                      Tracking ref{needsRef ? " (needed)" : " (optional)"}
+                      Tracking ref (optional)
                     </label>
                     <input id="stage-ref" value={ref} onChange={(e) => setRef(e.target.value)} className={field} />
                   </div>
@@ -307,7 +306,7 @@ export function OrderActions({
               <div className="mt-3.5 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={pending || (needsRef && !ref.trim())}
+                  disabled={pending}
                   onClick={confirmStage}
                   className="btn-primary bg-lime px-3.5 py-2 font-impact text-sm text-ink disabled:opacity-50"
                 >

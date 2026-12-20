@@ -1,3 +1,4 @@
+import { trackingText } from "@/lib/tracking-text";
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { OrderTimeline } from "@/components/storefront/OrderTimeline";
@@ -38,9 +39,7 @@ export default async function TrackPage({ searchParams }: Props) {
           <p className="crumb my-1.5 mb-3.5">Order #{order.number}</p>
           <OrderTimeline status={order.status} payment={paymentView({ status: order.status, paymentStatus: order.paymentStatus, paymentMethod: order.paymentMethod, total: toNumber(order.total), advanceAmount: toNumber(order.advanceAmount) })} />
           <p className="mt-4.5 text-sm text-muted">
-            {order.trackingCourier
-              ? `Courier: ${order.trackingCourier} · ref ${order.trackingRef ?? "—"}`
-              : "Courier assigned once shipped."}
+            {trackingText(order.trackingCourier, order.trackingRef, "Courier: ") || "Courier assigned once shipped."}
           </p>
         </>
       ) : (
