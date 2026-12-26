@@ -4,6 +4,8 @@ import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { formatTaka, toNumber } from "@/lib/money";
 import { Button } from "@/components/ui/Button";
+import { MetaPurchase } from "@/components/analytics/MetaPixel";
+import { isFreshOrder } from "@/lib/meta-events";
 import { deliveryEstimateSentence } from "@/lib/delivery-estimate";
 
 export const metadata: Metadata = { title: "Order confirmed" };
@@ -15,6 +17,9 @@ export default async function OrderConfirmationPage({ params }: Props) {
   const order = await db.order.findFirst({ where: { number, source: "ONLINE" }, include: { items: true } });
   if (!order) notFound();
 
+  // The Pixel's side of the Purchase is sent only for an order that has just been made (the server reported it when it was
+  // placed), not whenever someone opens the page later with the number.
+  const justPlaced = isFreshOrder(order.createdAt);
   const zoneLabel = order.shippingZone === "INSIDE_DHAKA" ? "2–3 days · Dhaka" : "3–5 days";
 
   return (
@@ -24,6 +29,15 @@ export default async function OrderConfirmationPage({ params }: Props) {
           <path d="M4 12l6 6L20 5" />
         </svg>
       </div>
+      {justPlaced && (
+        <MetaPurchase
+          orderNumber={order.number}
+          value={toNumber(order.total)}
+          contents={order.items
+            .filter((i) => i.productId)
+            .map((i) => ({ id: i.productId as string, quantity: i.qty, itemPrice: toNumber(i.unitPrice) }))}
+        />
+      )}
       <h1 className="font-impact text-[34px] uppercase">Order placed.</h1>
       <p className="crumb my-1.5">
         Order #{order.number} · a confirmation email is on its way

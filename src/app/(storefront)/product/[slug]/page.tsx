@@ -8,6 +8,7 @@ import { ProductCard } from "@/components/ui/ProductCard";
 import { ProductGallery } from "@/components/storefront/ProductGallery";
 import { ProductDescription } from "@/components/storefront/ProductDescription";
 import { TrackRecentlyViewed, RecentlyViewedRail } from "@/components/storefront/RecentlyViewed";
+import { MetaViewContent } from "@/components/analytics/MetaPixel";
 import { formatTaka } from "@/lib/money";
 import { toNumber } from "@/lib/money";
 import { parseSizeGuide } from "@/lib/size-guide";
@@ -52,6 +53,8 @@ export default async function ProductPage({ params }: Props) {
   const genderLabel = product.gender === "MEN" ? "Men" : product.gender === "WOMEN" ? "Women" : "Unisex";
   const genderPath = product.gender === "WOMEN" ? "women" : "men";
   const hasSizeGuide = parseSizeGuide(product.sizeGuide) !== null;
+  const prices = Object.values(variantPrices);
+  const lowestPrice = prices.length ? Math.min(...prices) : 0; // what the page leads with, for the Meta ViewContent event
 
   const variantOptions = product.variants.map((v) => ({
     id: v.id,
@@ -68,6 +71,7 @@ export default async function ProductPage({ params }: Props) {
   return (
     <section className="pg pb-16">
       <TrackRecentlyViewed productId={product.id} />
+      <MetaViewContent productId={product.id} title={product.title} price={lowestPrice} />
       <div className="grid grid-cols-1 gap-10 py-5.5 desktop:grid-cols-[1.05fr_1fr]">
         <div>
           <ProductGallery

@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { Cart, CartLine } from "@/lib/cart-types";
 import { EMPTY_CART, cartCount, cartSubtotal } from "@/lib/cart-types";
 import { useToast } from "@/context/toast-context";
+import { trackMeta } from "@/lib/meta-client";
 
 const STORAGE_KEY = "ic_cart_v1";
 
@@ -69,6 +70,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       });
       push(`Added to bag — ${line.title}`);
       setDrawerOpen(true);
+      trackMeta("AddToCart", {
+        value: line.unitPrice * line.qty,
+        contentName: line.title,
+        numItems: line.qty,
+        contents: [{ id: line.productId, quantity: line.qty, itemPrice: line.unitPrice }],
+      });
     },
     [push],
   );

@@ -10,6 +10,7 @@ import { buildReceiptPdf, type ReceiptOrder } from "@/lib/receipt-pdf";
 import { getBrandLogoUrl } from "@/lib/receipt-config";
 import { getLogoPng } from "@/lib/receipt-logo";
 import type { ReceiptSettings } from "@/lib/receipt-settings";
+import { reportPurchase, requestMetaInfo } from "@/lib/meta-capi";
 import type { EmailAttachment } from "@/lib/email-provider";
 import type { StoreInfo } from "@/lib/store-settings";
 
@@ -60,9 +61,14 @@ export async function notifyOrderPlaced(orderNumber: string) {
   const vars = orderVars(order, ctx);
   const attachments = await receiptAttachments(order, ctx);
 
+  // Meta's Conversions API: the order counts as a Purchase from the moment it counts as placed. Sent after the response
+  // goes out (so the shopper never waits on Meta), and best-effort like the emails below — see src/lib/meta-capi.ts.
+  const metaSend = reportPurchase(order, ctx.origin, await requestMetaInfo());
+
   // Independent of each other, so sent together — with a real mail server each send is a network
   // round trip, and the customer is waiting on the checkout page for all of them.
   await Promise.all([
+    metaSend,
     sendTemplatedEmail({ key: stageEmailKey("PLACED", order), to: order.email, vars, relatedOrderId: order.number, attachments }),
     sendTemplatedEmail({
       key: order.isPreorder ? "ADMIN_NEW_PREORDER" : "ADMIN_NEW_ORDER",

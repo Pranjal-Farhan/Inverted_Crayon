@@ -158,6 +158,10 @@ src/
     receipt-view.ts             ReceiptSheetData — everything the printable receipt shows, formatted — and sampleReceiptData() for the editor's preview
     receipt-config.ts           server reads: getReceiptSettings() (the `receipt_settings` StoreSetting), getBrandLogoUrl(), getReceiptLook()
     receipt-logo.ts             getLogoPng(): the uploaded logo as a small PNG for the PDF (image-host-only fetch, 5 s limit, cached, null on any failure)
+    meta-capi.ts                Meta Conversions API (server-only): metaConfig() (META_PIXEL_ID + META_CAPI_ACCESS_TOKEN), SHA-256 hashing/normalising of email/phone/name/city/zip/country, purchaseEvent(), sendMetaEvents() (never throws, token only in the POST body, 4 s limit), reportPurchase() (after the response), browserEvent()
+    meta-events.ts              client-safe: META_CURRENCY ("BDT"), the browser event names, MetaBrowserEvent, isFreshOrder()
+    meta-events-schema.ts       zod schema for what /api/meta/event accepts (server-only)
+    meta-client.ts              the browser's side: the fbq stub, trackMeta() (Pixel + relay under one event id), trackMetaPixelOnly(), pageView()
     site-url.ts                 resolves the app's own origin for callback URLs
     hero-defaults.ts            homepage CMS default content + types; the hero slideshow settings (HeroSource, count limits, HERO_AUTOPLAY_MS) and normalizeHeroSlideshow()
     hero-slides.ts              buildHeroSlides(): the homepage hero's slides (newest / picked / uploaded pictures, with fallbacks) as plain data
@@ -881,6 +885,18 @@ All go to the official address in Settings → Store. Order emails carry the ful
 | `ADMIN_ACCOUNT_REGISTERED` | A new customer account (email/password or Google), including how many earlier guest orders it claimed |
 | `ADMIN_LOGIN_LOCKOUT` | An account (customer, admin or staff) is locked — sent only on the failed attempt that trips the lock (5 failures, 15 minutes), not on later attempts while locked |
 | `ADMIN_NOTIFY_ME` | A new "notify me" sign-up for a sold-out size (a repeat sign-up by the same email for the same size is not re-announced) |
+
+### 13b. Meta Pixel and Conversions API
+
+`src/lib/meta-capi.ts` (server) and `src/lib/meta-client.ts` (browser) report shopper actions to Meta so ads can optimise and retarget. **Off unless both `META_PIXEL_ID` and `META_CAPI_ACCESS_TOKEN` are set** (Vercel env vars; the token is a secret and lives nowhere else); then nothing is loaded or sent. `META_CAPI_TEST_EVENT_CODE` (Test events tab), `META_API_VERSION` (default `v23.0`) and, for tests only, `META_GRAPH_URL` (a stand-in for graph.facebook.com) are optional.
+
+**Two channels, one event id.** The browser Pixel (`components/analytics/MetaPixel.tsx`: loaded from the storefront layout only — never the admin — with the Pixel ID passed down from `metaPixelId()`; PageView on every page incl. client-side navigations) and the server Conversions API send the same event under the same `event_id`, so Meta keeps one. `trackMeta(name, details)` makes the id, calls `fbq("track", name, params, { eventID })` and posts the event to the relay `src/app/api/meta/event/route.ts` (sendBeacon), which forwards it to Meta with what only the server knows: the visitor's IP and user agent, the `_fbp`/`_fbc` cookies, and — for a signed-in customer — their hashed email and id. Events are queued until `MetaPixel` has decided whether Meta is set up (`resolvePixel`). Where they fire: **ViewContent** (product page, `MetaViewContent`), **AddToCart** (`addLine` in `cart-context.tsx`, so every way of adding is covered), **InitiateCheckout** (`CheckoutView`, once per visit with a non-empty bag). PageView goes to the Pixel only. Content ids are the product ids; currency BDT.
+
+**Purchase** is reported by the server, in `notifyOrderPlaced()` (`notifications.ts`) — the one place an order counts as placed (checkout for cash on delivery, the payment callback for a gateway) — via `reportPurchase()`, which runs after the response is sent (`after()`; run inline where there is no request) so the shopper never waits on Meta. Recorded sales never reach it. Event id `purchase-<order number>`; value = the order total (items + delivery fee − coupon); contents from the order's items; `event_time` = the order's creation time. The "Order placed" page (`MetaPurchase`) repeats it to the Pixel under that id once per browser (localStorage) and only when `isFreshOrder()` (made in the last 30 minutes) — an old order's page, opened by its number, never reports.
+
+**Privacy.** Email, phone (normalised to `880…`), first and last name, city, postcode and country (`bd`) are lower-cased/tidied and SHA-256 hashed in `buildUserData()` before sending; the unit test checks Meta's documented example hash and that none of them appears in the clear. **The relay is public, so it is strict:** only `ViewContent`/`AddToCart`/`InitiateCheckout` (a browser can't report a Purchase), a zod-bounded body (8 KB, 50 contents, sane numbers), same-origin only (an `Origin` for another host → 403), a per-instance limit of 90 events a minute per address (in memory — it is called on every product view, so not the database), and a page address from another site is dropped. It answers 204 and does nothing when Meta isn't set up.
+
+**Failure is invisible to the shop.** `sendMetaEvents()` never throws: no answer in 4 s, an error status or a network failure becomes a `[meta-capi]` warning (with Meta's message, never the token — which travels only in the POST body, never in the address) and nothing else. Tested with a stand-in Graph server that answers 500 and that never answers: orders still go through in well under a second.
 
 ### 13a. SMS (switched off)
 

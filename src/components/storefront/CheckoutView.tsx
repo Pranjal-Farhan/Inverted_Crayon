@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { beginNavigation, beginNavigationTo } from "@/lib/navigation-pending";
 import Link from "next/link";
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { CouponBox } from "@/components/storefront/CouponBox";
 import { DiscountPriceTag, FreeDeliveryTag } from "@/components/brand/DiscountPriceTag";
 import { resolveShippingCost, type ShippingZoneKey } from "@/lib/shipping";
+import { trackMeta } from "@/lib/meta-client";
 import type { ShippingRates } from "@/lib/store-settings";
 
 const PREORDER_NOTE = "Preorder Now and Our Sales Agent Will Reach Out";
@@ -51,12 +52,24 @@ export function CheckoutView({
    * (and saved default address, if any) instead of starting every field blank like a guest. */
   customer?: CheckoutCustomer | null;
 }) {
-  const { cart, subtotal, clearCart } = useCart();
+  const { cart, subtotal, clearCart, hydrated } = useCart();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  // Meta: the shopper has reached checkout with something in the bag — once per visit to this page.
+  const checkoutReported = useRef(false);
+  useEffect(() => {
+    if (!hydrated || checkoutReported.current || cart.lines.length === 0) return;
+    checkoutReported.current = true;
+    trackMeta("InitiateCheckout", {
+      value: subtotal,
+      numItems: cart.lines.reduce((n, l) => n + l.qty, 0),
+      contents: cart.lines.map((l) => ({ id: l.productId, quantity: l.qty, itemPrice: l.unitPrice })),
+    });
+  }, [hydrated, cart.lines, subtotal]);
 
   useEffect(() => {
     const payment = searchParams.get("payment");

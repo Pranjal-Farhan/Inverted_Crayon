@@ -51,6 +51,7 @@ Everything below is fully wired in code and falls back to a safe mock when its e
 | Card / mobile banking | `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, optional `SSLCOMMERZ_SANDBOX=false` for production | SSLCommerz merchant account. Sandbox credentials work against the sandbox host by default |
 | Real email delivery (your own mailbox) | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, optional `SMTP_PORT` (default 465), `SMTP_SECURE`, `EMAIL_FROM` | Your mailbox's SMTP details — for Gmail, `smtp.gmail.com` and an app password. See "Email setup" below |
 | Real email delivery (Resend) | `RESEND_API_KEY`, `EMAIL_FROM` | resend.com — needs a verified sending **domain**; can't send from a `@gmail.com` address. Ignored if SMTP is set |
+| Meta Pixel + Conversions API (ads tracking) | `META_PIXEL_ID`, `META_CAPI_ACCESS_TOKEN`, optional `META_CAPI_TEST_EVENT_CODE` | Meta Events Manager → your dataset. See "Meta Pixel & Conversions API" below |
 | Image hosting | `IMGBB_API_KEY` | imgbb.com — create an API key in your account settings |
 | Payment-gateway callback URLs | `SITE_URL` (e.g. `https://yourstore.com`) | Recommended in production so callback URLs are stable and correct behind any proxy; without it the app derives the origin from request headers |
 
@@ -154,6 +155,24 @@ From then on every email shows **SENT** or **FAILED** (with the mail server's re
 **PDF receipts on order emails.** Every order-related email — to the customer (order confirmed, order shipped, cancellation request received, order cancelled) and to the official address (new order, new pre-order, shipping/refund updates, delivered, cancellation request, return request) — carries the order's receipt as an attached PDF named `Receipt-<order number>.pdf`: the same layout as the printable receipt at `/admin/orders/<id>/receipt` (items, coupon / free-delivery line, shipping, total, ship-to). It is generated on the server at send time, so it always reflects the order's current status. Bangla names and addresses and the ৳ sign are supported (Noto Sans + Noto Sans Bengali are bundled in `src/assets/fonts/`). If a receipt ever can't be generated, the email is still sent without it. Attachments are listed under each message in `/admin/emails` (📎).
 
 **Using a domain mailbox** (e.g. `hello@yourdomain.com` on cPanel, Zoho, Outlook…): the same variables, with that provider's SMTP host/port/username/password. **Resend** is an alternative if you'd rather use an API service, but it needs a verified domain and cannot send from a `@gmail.com` address.
+
+## Meta Pixel & Conversions API (ads tracking)
+
+The store can tell Meta (Facebook / Instagram ads) what shoppers do, so ads can be optimised for real orders and retargeting works. It uses Meta's two channels together, which is what Meta recommends: the **Pixel** in the shopper's browser, and the **Conversions API** from the server — which still works when an ad blocker or the browser hides the Pixel. Every event carries one **event id** that both channels use, so Meta counts it **once**.
+
+**What is sent** (storefront only — never the admin): *PageView* (Pixel), *ViewContent* (a product page was opened), *AddToCart*, *InitiateCheckout* (checkout opened with something in the bag) and *Purchase*. A **Purchase** is reported by the server at the moment a website order is placed (the same moment its confirmation emails go out), with the order's total in **BDT**, the products bought (by their product ids) and the order number; the "Order placed" page repeats it to the Pixel under the same id, once, and only for an order made in the last half hour. Sales you record by hand under Finance are never sent. The buyer's email, phone (as `8801…`), name, city, postcode and country are **hashed (SHA-256) before they leave the server** — Meta's own matching format — never sent in the clear; a signed-in customer's hashed email and account id go with their browsing events. No card or payment details exist on the site to send.
+
+**Setting it up**
+1. In **Meta Events Manager → Data sources**, open your dataset (Pixel) → **Settings**. Copy the **Dataset ID** (a long number).
+2. Same page → **Conversions API → Generate access token**. Copy the token straight away (Meta doesn't keep it). *Treat it like a password: don't paste it into chats, emails or the code.*
+3. In **Vercel → the project → Settings → Environment Variables**, add `META_PIXEL_ID` (the Dataset ID) and `META_CAPI_ACCESS_TOKEN` (the token), for Production. Optionally `META_CAPI_TEST_EVENT_CODE` (from the **Test events** tab) while checking.
+4. **Redeploy** (Vercel → Deployments → ⋯ → Redeploy) — new variables only apply to a new deployment.
+5. In Events Manager → **Test events**, open the shop in another tab (use the "Test browser events" URL / or just browse), view a product, add it to the bag, and place a test order: each event shows up as *Browser* and *Server* with the same event id and is marked **Deduplicated**. Then **remove `META_CAPI_TEST_EVENT_CODE`** and redeploy, or the live events keep going to the test tab.
+6. In the dataset's **Overview**, watch *Event match quality* and the *Purchase* count over the next days.
+
+With either of the two main variables missing, nothing is loaded or sent and the shop behaves exactly as before. If Meta is slow, down or refuses an event (a wrong or expired token, say), the order, the page and the emails are **never** affected — the failure is only written to the server log (`[meta-capi] …`, never including the token). If the token is ever exposed, generate a new one in Events Manager and replace the Vercel variable. Optional `META_API_VERSION` overrides the Graph API version (default `v23.0`).
+
+Things to know: Purchase is reported when an order is **placed** (cash on delivery — the store's only live payment method), not when it is delivered, so cancelled or returned orders are still counted by Meta. Your privacy policy should mention that the store uses the Meta Pixel / Conversions API (edit the Privacy page text under **Admin → Footer**).
 
 ## Google sign-in setup
 

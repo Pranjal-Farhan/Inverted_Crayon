@@ -4,6 +4,8 @@ import { CartDrawer } from "@/components/layout/CartDrawer";
 import { ChatBubble } from "@/components/layout/ChatBubble";
 import { MarqueeTicker } from "@/components/layout/MarqueeTicker";
 import { NavigationPending } from "@/components/layout/NavigationPending";
+import { MetaPixel } from "@/components/analytics/MetaPixel";
+import { metaPixelId } from "@/lib/meta-capi";
 import { DEFAULT_HERO, type HeroData } from "@/lib/hero-defaults";
 import { DEFAULT_MARQUEE, type MarqueeData } from "@/lib/marquee-defaults";
 import { DEFAULT_FOOTER_SOCIAL, type FooterSocialData } from "@/lib/footer-defaults";
@@ -42,6 +44,8 @@ export default async function StorefrontLayout({ children }: { children: React.R
 
   return (
     <>
+      {/* The Meta Pixel (a no-op unless META_PIXEL_ID is set) — storefront pages only, never the admin. */}
+      <MetaPixel pixelId={metaPixelId()} />
       <div className="site-wall" aria-hidden="true" />
       <div className="site-grain" aria-hidden="true" />
       <Header
