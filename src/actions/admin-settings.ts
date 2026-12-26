@@ -7,6 +7,8 @@ import { invalidateSettings } from "@/lib/invalidate";
 import { fail, guarded, OK, type Result } from "@/lib/action-errors";
 import { parseDeliveryFee } from "@/lib/shipping";
 import { getShippingRates, type ChatWidgetSettings, type StoreInfo } from "@/lib/store-settings";
+import { sendSetupCheck } from "@/lib/meta-capi";
+import { getSiteOrigin } from "@/lib/site-url";
 
 async function requireAdmin() {
   return requireAdminArea("store");
@@ -57,4 +59,14 @@ export async function saveDeliveryFees(input: { insideDhaka: number | string; ou
     invalidateSettings();
     return OK;
   });
+}
+
+/** Settings → Meta ads: sends one test event with this deployment's real Dataset ID and token, and says in words what Meta answered. */
+export async function checkMetaSetup(): Promise<{ ok: boolean; message: string }> {
+  await requireAdmin();
+  try {
+    return await sendSetupCheck(await getSiteOrigin());
+  } catch {
+    return { ok: false, message: "Something went wrong while checking. Try again in a moment." };
+  }
 }

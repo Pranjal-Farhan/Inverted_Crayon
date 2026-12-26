@@ -5,6 +5,7 @@ import { requireAdminPage } from "@/lib/admin-guard";
 import { SettingsView } from "@/components/admin/SettingsView";
 import { TwoFactorSetup } from "@/components/admin/TwoFactorSetup";
 import { ChangePasswordForm } from "@/components/admin/ChangePasswordForm";
+import { metaSetupStatus } from "@/lib/meta-capi";
 
 export default async function AdminSettingsPage() {
   const admin = await requireAdminPage("security");
@@ -44,6 +45,7 @@ export default async function AdminSettingsPage() {
       staff={staff}
       selfId={admin.id}
       twoFactorEnabled={self?.twoFactorEnabled ?? false}
+      meta={metaSetupStatus()}
     />
   );
 }

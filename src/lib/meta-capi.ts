@@ -30,24 +30,55 @@ const SEND_TIMEOUT_MS = 4000;
 
 export type MetaConfig = { pixelId: string; token: string; testEventCode: string | null; apiVersion: string; graphUrl: string };
 
+/** An environment variable as typed into a dashboard: spaces and a pair of quote marks around it (easy to paste in by mistake) are dropped. */
+function envValue(name: string): string | undefined {
+  const v = process.env[name]?.trim().replace(/^(["'])([\s\S]*)\1$/, "$2").trim();
+  return v || undefined;
+}
+
+const PIXEL_ID = /^\d{6,20}$/;
+
 /** The Conversions API settings, or null when it isn't set up (both the ID and the token are needed). */
 export function metaConfig(): MetaConfig | null {
-  const pixelId = process.env.META_PIXEL_ID?.trim();
-  const token = process.env.META_CAPI_ACCESS_TOKEN?.trim();
-  if (!pixelId || !token || !/^\d{6,20}$/.test(pixelId)) return null;
+  const pixelId = envValue("META_PIXEL_ID");
+  const token = envValue("META_CAPI_ACCESS_TOKEN");
+  if (!pixelId || !token || !PIXEL_ID.test(pixelId)) return null;
   return {
     pixelId,
     token,
-    testEventCode: process.env.META_CAPI_TEST_EVENT_CODE?.trim() || null,
-    apiVersion: process.env.META_API_VERSION?.trim() || DEFAULT_API_VERSION,
-    graphUrl: (process.env.META_GRAPH_URL?.trim() || "https://graph.facebook.com").replace(/\/$/, ""),
+    testEventCode: envValue("META_CAPI_TEST_EVENT_CODE") ?? null,
+    apiVersion: envValue("META_API_VERSION") ?? DEFAULT_API_VERSION,
+    graphUrl: (envValue("META_GRAPH_URL") ?? "https://graph.facebook.com").replace(/\/$/, ""),
   };
 }
 
 /** The Pixel ID for the browser Pixel, when Meta is set up — the page needs only this, never the token. */
 export function metaPixelId(): string | null {
-  const id = process.env.META_PIXEL_ID?.trim();
-  return id && /^\d{6,20}$/.test(id) ? id : null;
+  const id = envValue("META_PIXEL_ID");
+  return id && PIXEL_ID.test(id) ? id : null;
+}
+
+/** What this deployment can see of the Meta settings — for the admin's check page. Never includes the token. */
+export type MetaSetupStatus = {
+  pixelId: string | null;
+  /** Set to something that isn't a Dataset ID (a number): what's wrong, in words. */
+  pixelIdProblem: string | null;
+  tokenSet: boolean;
+  testEventCode: boolean;
+  ready: boolean;
+};
+
+export function metaSetupStatus(): MetaSetupStatus {
+  const raw = envValue("META_PIXEL_ID");
+  const pixelId = metaPixelId();
+  const tokenSet = Boolean(envValue("META_CAPI_ACCESS_TOKEN"));
+  return {
+    pixelId,
+    pixelIdProblem: raw && !pixelId ? "META_PIXEL_ID is set, but it isn't a Dataset ID — that is a number with 6 to 20 digits and nothing else (no letters, spaces or quote marks)." : null,
+    tokenSet,
+    testEventCode: Boolean(envValue("META_CAPI_TEST_EVENT_CODE")),
+    ready: metaConfig() !== null,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------- hashing
@@ -139,7 +170,14 @@ export type MetaEvent = {
   custom_data?: Record<string, unknown>;
 };
 
-export type SendResult = { ok: true; received: number } | { ok: false; reason: string };
+export type SendResult =
+  | { ok: true; received: number }
+  | {
+      ok: false;
+      reason: string;
+      /** What Meta itself said, when it answered: the HTTP status, its error code and message. */
+      meta?: { status: number; code?: number; message?: string };
+    };
 
 /**
  * Sends events to Meta. Never throws: any failure (not set up, no answer, Meta refusing) comes back as `{ ok: false }`
@@ -162,7 +200,7 @@ export async function sendMetaEvents(events: MetaEvent[]): Promise<SendResult> {
     if (!res.ok) {
       const why = `Meta answered ${res.status}${body?.error?.message ? `: ${body.error.message}` : ""}`;
       console.warn(`[meta-capi] ${events.map((e) => e.event_name).join(", ")} not accepted — ${why}`);
-      return { ok: false, reason: why };
+      return { ok: false, reason: why, meta: { status: res.status, code: body?.error?.code, message: body?.error?.message } };
     }
     return { ok: true, received: body?.events_received ?? events.length };
   } catch (e) {
@@ -274,4 +312,55 @@ export function browserEvent(e: MetaBrowserEvent, person: MetaPerson, req: MetaR
       ...(e.numItems !== undefined ? { num_items: e.numItems } : {}),
     },
   };
+}
+
+// ---------------------------------------------------------------------------------------------- the admin's setup check
+
+/** A failed send, explained to the person setting this up. */
+export function explainMetaFailure(res: Extract<SendResult, { ok: false }>): string {
+  if (res.reason === "not set up") return "Meta isn't set up on this deployment: it needs both META_PIXEL_ID and META_CAPI_ACCESS_TOKEN (set in Vercel → Settings → Environment Variables, then redeployed).";
+  const m = res.meta;
+  if (!m) {
+    return res.reason === "TimeoutError" || res.reason === "AbortError"
+      ? "Meta didn't answer in time. Try again in a moment."
+      : "Couldn't reach Meta from the server. Try again in a moment.";
+  }
+  const text = `${m.message ?? ""}`;
+  if (m.code === 190 || /oauth|access token|session has expired|token/i.test(text)) {
+    return "Meta refused the access token — it is wrong, has expired, or was replaced by a newer one. In Events Manager open your dataset → Settings → Conversions API → Generate access token, put the new token in META_CAPI_ACCESS_TOKEN in Vercel, and redeploy.";
+  }
+  if (m.code === 100 || m.status === 403 || /permission|does not exist|unsupported|cannot be loaded|missing/i.test(text)) {
+    return "Meta didn't accept this dataset with this token. The token must be generated from the same dataset as META_PIXEL_ID (Events Manager → that dataset → Settings → Conversions API). Check both values in Vercel.";
+  }
+  return `Meta answered ${m.status}${text ? `: ${text}` : ""}.`;
+}
+
+/**
+ * Sends one harmless "SetupCheck" event with the real settings, so the admin can see whether Meta accepts this
+ * deployment's Dataset ID and access token. With META_CAPI_TEST_EVENT_CODE set it appears under Test events; without one it is a
+ * custom event in the dataset's Overview.
+ */
+export async function sendSetupCheck(origin: string): Promise<{ ok: boolean; message: string }> {
+  if (!metaConfig()) return { ok: false, message: explainMetaFailure({ ok: false, reason: "not set up" }) };
+  const req = await requestMetaInfo();
+  const res = await sendMetaEvents([
+    {
+      event_name: "SetupCheck",
+      event_time: Math.floor(Date.now() / 1000),
+      event_id: `setup-check-${Date.now().toString(36)}`,
+      event_source_url: `${origin}/admin/settings`,
+      action_source: "website",
+      user_data: buildUserData({}, { ...req, userAgent: req.userAgent ?? "Inverted Crayon admin setup check" }),
+      custom_data: { source: "admin setup check" },
+    },
+  ]);
+  if (res.ok) {
+    return {
+      ok: true,
+      message: metaConfig()?.testEventCode
+        ? "Meta accepted the test event ✓ — it should appear in Events Manager → Test events within a few seconds."
+        : "Meta accepted the test event ✓ — it shows in Events Manager → your dataset → Overview as “SetupCheck” (it can take up to 30 minutes).",
+    };
+  }
+  return { ok: false, message: explainMetaFailure(res) };
 }

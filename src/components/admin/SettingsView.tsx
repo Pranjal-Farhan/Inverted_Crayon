@@ -1,14 +1,15 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { saveStoreInfo, saveChatWidgetSettings, saveDeliveryFees } from "@/actions/admin-settings";
+import { saveStoreInfo, saveChatWidgetSettings, saveDeliveryFees, checkMetaSetup } from "@/actions/admin-settings";
 import { Panel } from "@/components/admin/Panel";
 import { StaffManager } from "@/components/admin/StaffManager";
 import { TwoFactorSetup } from "@/components/admin/TwoFactorSetup";
 import { ChangePasswordForm } from "@/components/admin/ChangePasswordForm";
 import type { ChatWidgetSettings, StoreInfo } from "@/lib/store-settings";
+import type { MetaSetupStatus } from "@/lib/meta-capi";
 
-const TABS = ["Store", "Delivery", "Roles", "Security", "Chat"] as const;
+const TABS = ["Store", "Delivery", "Meta ads", "Roles", "Security", "Chat"] as const;
 
 export function SettingsView({
   storeInfo: initialInfo,
@@ -17,6 +18,7 @@ export function SettingsView({
   staff,
   selfId,
   twoFactorEnabled,
+  meta,
 }: {
   storeInfo: StoreInfo;
   chatWidget: ChatWidgetSettings;
@@ -25,6 +27,8 @@ export function SettingsView({
   staff: { id: string; email: string; name: string; role: "ADMIN" | "STAFF" }[];
   selfId: string;
   twoFactorEnabled: boolean;
+  /** What this deployment can see of the Meta Pixel / Conversions API settings (never the token itself). */
+  meta: MetaSetupStatus;
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Store");
   const [info, setInfo] = useState(initialInfo);
@@ -33,6 +37,7 @@ export function SettingsView({
   const [feeError, setFeeError] = useState("");
   const [pending, startTransition] = useTransition();
   const [saved, setSaved] = useState(false);
+  const [metaCheck, setMetaCheck] = useState<{ ok: boolean; message: string } | null>(null);
 
   function flashSaved() {
     setSaved(true);
@@ -118,6 +123,63 @@ export function SettingsView({
           <TwoFactorSetup enabled={twoFactorEnabled} />
           <ChangePasswordForm />
         </>
+      )}
+
+      {tab === "Meta ads" && (
+        <Panel title="Meta ads (Pixel + Conversions API)">
+          <p className="mb-3 max-w-[78ch] text-[13px] text-muted">
+            What this live site can see of the Meta setup. The values are not typed here: they are two settings in Vercel
+            (project → Settings → Environment Variables → Production), and they only take effect after a redeploy.
+          </p>
+          <ul className="mb-3.5 flex max-w-[78ch] flex-col gap-2 text-sm">
+            <li className="flex gap-2">
+              <span className={meta.pixelId ? "text-lime" : "text-error"} aria-hidden>{meta.pixelId ? "✓" : "✗"}</span>
+              <span>
+                <strong>Pixel / Dataset ID</strong> (<code>META_PIXEL_ID</code>):{" "}
+                {meta.pixelId ? <code>{meta.pixelId}</code> : meta.pixelIdProblem ?? "not set"}
+              </span>
+            </li>
+            <li className="flex gap-2">
+              <span className={meta.tokenSet ? "text-lime" : "text-error"} aria-hidden>{meta.tokenSet ? "✓" : "✗"}</span>
+              <span>
+                <strong>Access token</strong> (<code>META_CAPI_ACCESS_TOKEN</code>): {meta.tokenSet ? "set (hidden)" : "not set"}
+              </span>
+            </li>
+            <li className="flex gap-2">
+              <span className="text-muted-2" aria-hidden>•</span>
+              <span>
+                <strong>Test event code</strong> (<code>META_CAPI_TEST_EVENT_CODE</code>):{" "}
+                {meta.testEventCode ? "set — server events go to Events Manager → Test events only. Remove it once you have checked." : "not set — events are live"}
+              </span>
+            </li>
+          </ul>
+          <p className={`mb-3.5 max-w-[78ch] text-[13px] ${meta.ready ? "text-lime" : "text-muted"}`} role="status">
+            {meta.ready
+              ? "Meta tracking is ON for this deployment: shoppers' browsers load the Pixel and website orders are reported from the server."
+              : "Meta tracking is OFF for this deployment: nothing is loaded or sent. It needs both values above, and a redeploy after adding them."}
+          </p>
+          <button
+            type="button"
+            disabled={!meta.ready || pending}
+            onClick={() => {
+              setMetaCheck(null);
+              startTransition(async () => setMetaCheck(await checkMetaSetup()));
+            }}
+            className="btn-primary bg-lime px-4 py-2 font-impact text-sm text-ink disabled:opacity-50"
+          >
+            {pending ? "Checking…" : "Send a test event to Meta"}
+          </button>
+          {metaCheck && (
+            <p role={metaCheck.ok ? "status" : "alert"} className={`mt-3 max-w-[78ch] text-[13px] ${metaCheck.ok ? "text-lime" : "text-error"}`}>
+              {metaCheck.message}
+            </p>
+          )}
+          <p className="mt-4 max-w-[78ch] text-[12px] text-muted-2">
+            In Events Manager the <em>Websites</em> list stays empty until the Pixel has loaded on your shop at least once —
+            you don&apos;t add the site by hand. After a redeploy, open the shop in a normal browser tab and give Meta up to 30 minutes to show the
+            first events (the Test events tab is instant). An ad blocker in your own browser will hide the Pixel from you.
+          </p>
+        </Panel>
       )}
 
       {tab === "Chat" && (
